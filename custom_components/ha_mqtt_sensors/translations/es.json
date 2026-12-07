@@ -1,47 +1,81 @@
 {
-  "title": "HA MQTT Sensors",
   "config": {
     "step": {
       "user": {
-        "title": "Agregar sensor MQTT",
-        "description": "Ingrese el ID del sensor y los ajustes",
+        "title": "Añadir sensor MQTT",
+        "description": "Conecta un sensor rtl_433 publicado por la integración MQTT.",
         "data": {
           "sensor_id": "ID del sensor",
           "name": "Nombre",
           "topic_prefix": "Prefijo del tema",
-          "device_type": "Tipo de sensor (puerta/ventana/fuga)",
-          "availability_minutes": "Ventana de disponibilidad (minutos)",
-          "availability_tick_seconds": "Intervalo de actualización de disponibilidad (segundos)",
-          "sensor_source": {
-            "name": "Fuente del sensor",
-            "options": {
-              "external": "Usar sensor externo",
-              "internal": "Usar sensor interno"
-            }
-          }
+          "device_type": "Tipo de sensor",
+          "availability_minutes": "Ventana de disponibilidad",
+          "availability_tick_seconds": "Intervalo de comprobación",
+          "sensor_source": "Fuente del contacto"
+        },
+        "data_description": {
+          "sensor_id": "El segmento final que identifica al dispositivo de radio.",
+          "name": "El nombre del dispositivo en Home Assistant.",
+          "topic_prefix": "La raíz MQTT anterior al ID del sensor.",
+          "device_type": "Cómo debe representar Home Assistant el contacto.",
+          "availability_minutes": "Minutos sin una transmisión nueva antes de marcar las entidades como no disponibles.",
+          "availability_tick_seconds": "Segundos entre comprobaciones de disponibilidad.",
+          "sensor_source": "Qué campo de rtl_433 determina el estado."
         }
+      }
+    },
+    "error": {
+      "mqtt_unavailable": "La integración MQTT no está disponible.",
+      "sensor_id_empty": "Introduce un ID de sensor.",
+      "sensor_id_invalid": "El ID no puede contener comodines MQTT ni barras.",
+      "sensor_id_too_long": "El ID del sensor es demasiado largo.",
+      "topic_prefix_empty": "Introduce un prefijo MQTT.",
+      "topic_prefix_invalid": "El prefijo no puede contener comodines ni segmentos vacíos.",
+      "topic_prefix_too_long": "El prefijo es demasiado largo."
+    },
+    "abort": {
+      "already_configured": "Este sensor MQTT ya está configurado.",
+      "not_supported": "Este tema MQTT no identifica un sensor rtl_433.",
+      "reconfigure_successful": "El sensor MQTT se ha actualizado."
+    }
+  },
+  "selector": {
+    "device_type": {
+      "options": {
+        "door": "Puerta",
+        "window": "Ventana",
+        "leak": "Fuga"
+      }
+    },
+    "sensor_source": {
+      "options": {
+        "auto": "Automática",
+        "external": "Contacto externo",
+        "internal": "Sensor interno",
+        "event": "Código de evento",
+        "state": "Texto de estado"
       }
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Opciones de HA MQTT Sensors",
-        "description": "Ajuste el prefijo del tema, el tipo de sensor y la ventana de disponibilidad",
-        "data": {
-          "topic_prefix": "Prefijo del tema",
-          "device_type": "Tipo de sensor (puerta/ventana/fuga)",
-          "availability_minutes": "Ventana de disponibilidad (minutos)",
-          "availability_tick_seconds": "Intervalo de actualización de disponibilidad (segundos)",
-          "sensor_source": {
-            "name": "Fuente del sensor",
-            "options": {
-              "external": "Usar sensor externo",
-              "internal": "Usar sensor interno"
-            }
-          }
-        }
-      }
+  "entity": {
+    "binary_sensor": {
+      "door": {"name": "Puerta"},
+      "window": {"name": "Ventana"},
+      "leak": {"name": "Fuga"},
+      "tamper": {"name": "Manipulación"},
+      "battery_low": {"name": "Batería baja"},
+      "alarm": {"name": "Alarma"},
+      "connectivity": {"name": "Conectividad"}
+    },
+    "sensor": {
+      "last_seen": {"name": "Visto por última vez"},
+      "event": {"name": "Evento"},
+      "channel": {"name": "Canal"},
+      "heartbeat": {"name": "Latido"},
+      "rssi": {"name": "RSSI"},
+      "state": {"name": "Texto de estado"},
+      "mic": {"name": "MIC"},
+      "id": {"name": "ID del sensor"}
     }
   }
 }

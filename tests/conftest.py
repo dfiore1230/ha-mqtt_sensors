@@ -2,7 +2,8 @@ import sys
 import types
 import pathlib
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from enum import StrEnum
 
 # Ensure repository root on sys.path
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
@@ -14,6 +15,16 @@ helpers_pkg = types.ModuleType("homeassistant.helpers")
 sys.modules["homeassistant.helpers"] = helpers_pkg
 components_pkg = types.ModuleType("homeassistant.components")
 sys.modules["homeassistant.components"] = components_pkg
+
+const = types.ModuleType("homeassistant.const")
+
+class Platform(StrEnum):
+    BINARY_SENSOR = "binary_sensor"
+    SENSOR = "sensor"
+
+const.Platform = Platform
+const.CONF_NAME = "name"
+sys.modules["homeassistant.const"] = const
 
 # core module
 core = types.ModuleType("homeassistant.core")
@@ -27,6 +38,7 @@ class HomeAssistant:
         self.data = {}
         self.loop = _Loop()
         self.config = types.SimpleNamespace(time_zone="UTC")
+        self.config_entries = types.SimpleNamespace(async_entries=lambda domain: [])
 
 def callback(func):
     return func
@@ -43,14 +55,28 @@ class ConfigEntry:
     data: dict
     options: dict
     entry_id: str = "1"
+    unique_id: str | None = None
+    version: int = 4
+    title: str = "Test"
+    runtime_data: object = None
+
+    def __class_getitem__(cls, item):
+        return cls
 
 class ConfigFlow:
     def __init_subclass__(cls, **kwargs):
         pass
+    def async_abort(self, reason):
+        return {"type": "abort", "reason": reason}
 
 class OptionsFlow:
-    def async_show_form(self, step_id, data_schema):
-        return {"type": "form", "step_id": step_id, "data_schema": data_schema}
+    def async_show_form(self, step_id, data_schema, errors=None):
+        return {
+            "type": "form",
+            "step_id": step_id,
+            "data_schema": data_schema,
+            "errors": errors or {},
+        }
 
     def async_create_entry(self, title, data):
         return {"type": "create_entry", "title": title, "data": data}
@@ -58,7 +84,16 @@ class OptionsFlow:
 config_entries.ConfigEntry = ConfigEntry
 config_entries.ConfigFlow = ConfigFlow
 config_entries.OptionsFlow = OptionsFlow
+config_entries.ConfigFlowResult = dict
 sys.modules["homeassistant.config_entries"] = config_entries
+
+exceptions = types.ModuleType("homeassistant.exceptions")
+
+class ConfigEntryNotReady(Exception):
+    pass
+
+exceptions.ConfigEntryNotReady = ConfigEntryNotReady
+sys.modules["homeassistant.exceptions"] = exceptions
 
 # voluptuous module (schema validation) stub
 vol = types.ModuleType("voluptuous")
@@ -72,7 +107,7 @@ class Schema:
 def Optional(key, default=None, description=None):
     return key
 
-def Required(key, description=None):
+def Required(key, description=None, default=None):
     return key
 
 def In(values):
@@ -97,6 +132,7 @@ vol.In = In
 vol.All = All
 vol.Range = Range
 sys.modules["voluptuous"] = vol
+sys.modules["probatio"] = vol
 
 # data_entry_flow module
 data_entry_flow = types.ModuleType("homeassistant.data_entry_flow")
@@ -116,6 +152,35 @@ class EntityCategory:
 entity_helper.DeviceInfo = DeviceInfo
 entity_helper.EntityCategory = EntityCategory
 sys.modules["homeassistant.helpers.entity"] = entity_helper
+
+device_registry = types.ModuleType("homeassistant.helpers.device_registry")
+device_registry.DeviceInfo = DeviceInfo
+sys.modules["homeassistant.helpers.device_registry"] = device_registry
+
+entity_platform = types.ModuleType("homeassistant.helpers.entity_platform")
+entity_platform.AddConfigEntryEntitiesCallback = object
+sys.modules["homeassistant.helpers.entity_platform"] = entity_platform
+
+selector = types.ModuleType("homeassistant.helpers.selector")
+
+class Selector:
+    def __init__(self, config=None):
+        self.config = config
+
+class SelectSelectorConfig(dict):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
+class NumberSelectorConfig(dict):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
+selector.TextSelector = Selector
+selector.NumberSelector = Selector
+selector.NumberSelectorConfig = NumberSelectorConfig
+selector.SelectSelector = Selector
+selector.SelectSelectorConfig = SelectSelectorConfig
+sys.modules["homeassistant.helpers.selector"] = selector
 
 # components.binary_sensor module
 bin_sensor = types.ModuleType("homeassistant.components.binary_sensor")
@@ -141,6 +206,8 @@ class BinarySensorEntity:
 
     def async_write_ha_state(self):
         pass
+    def async_on_remove(self, remover):
+        return remover
 
 bin_sensor.BinarySensorDeviceClass = BinarySensorDeviceClass
 bin_sensor.BinarySensorEntity = BinarySensorEntity
@@ -165,9 +232,28 @@ class SensorEntity:
 
     def async_write_ha_state(self):
         pass
+    def async_on_remove(self, remover):
+        return remover
 
 sensor_mod.SensorDeviceClass = SensorDeviceClass
 sensor_mod.SensorEntity = SensorEntity
+class RestoreSensor:
+    async def async_added_to_hass(self):
+        pass
+    async def async_get_last_sensor_data(self):
+        state = restore_state.last_states.get(getattr(self, "entity_id", None))
+        if state is None:
+            return None
+        return types.SimpleNamespace(native_value=state.state)
+    def async_on_remove(self, remover):
+        return remover
+    def async_write_ha_state(self):
+        pass
+
+sensor_mod.RestoreSensor = RestoreSensor
+sensor_mod.SensorStateClass = type(
+    "SensorStateClass", (), {"MEASUREMENT": "measurement"}
+)
 sys.modules["homeassistant.components.sensor"] = sensor_mod
 
 # helpers.dispatcher module
@@ -222,6 +308,11 @@ sys.modules["homeassistant.helpers.restore_state"] = restore_state
 # components.mqtt module
 mqtt = types.ModuleType("homeassistant.components.mqtt")
 mqtt.subscriptions = {}
+mqtt.connected = True
+mqtt.connection_callbacks = []
+
+class ReceiveMessage:
+    pass
 
 async def async_wait_for_mqtt_client(hass):
     return True
@@ -232,8 +323,20 @@ async def async_subscribe(hass, topic, callback, qos=0, encoding=None):
         mqtt.subscriptions.pop(topic, None)
     return unsub
 
+def async_subscribe_connection_status(hass, callback):
+    mqtt.connection_callbacks.append(callback)
+    def unsub():
+        mqtt.connection_callbacks.remove(callback)
+    return unsub
+
+def is_connected(hass):
+    return mqtt.connected
+
 mqtt.async_wait_for_mqtt_client = async_wait_for_mqtt_client
 mqtt.async_subscribe = async_subscribe
+mqtt.async_subscribe_connection_status = async_subscribe_connection_status
+mqtt.is_connected = is_connected
+mqtt.ReceiveMessage = ReceiveMessage
 components_pkg.mqtt = mqtt
 sys.modules["homeassistant.components.mqtt"] = mqtt
 
@@ -275,6 +378,7 @@ dt.get_time_zone = get_time_zone
 dt.parse_datetime = parse_datetime
 
 dt.as_utc = as_utc
+dt.UTC = timezone.utc
 sys.modules["homeassistant.util.dt"] = dt
 
 # pytest fixtures
@@ -288,13 +392,24 @@ class StubHub:
     def __init__(self):
         self.sensor_id = "abc"
         self.states = {}
+        self.payload_retained = {}
+        self.received_at = {}
         self.combined_id = self.sensor_id
+        self.registry_id = self.sensor_id
         self._last_seen_utc = None
+        self.mqtt_connected = True
     def signal_for(self, suffix):
         return suffix
     @property
     def last_seen_utc(self):
         return self._last_seen_utc
+    @property
+    def available(self):
+        if not self.mqtt_connected or self._last_seen_utc is None:
+            return False
+        return datetime.now(timezone.utc) - self._last_seen_utc < timedelta(
+            minutes=90
+        )
 
 @pytest.fixture
 def stub_hub():

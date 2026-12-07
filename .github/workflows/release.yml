@@ -45,7 +45,8 @@ jobs:
       - name: Build ZIP artifact
         run: |
           NAME="ha-mqtt_sensors_${{ steps.v.outputs.version }}.zip"
-          zip -r "$NAME" custom_components/ README.md LICENSE hacs.json
+          zip -r "$NAME" custom_components/ha_mqtt_sensors README.md LICENSE hacs.json \
+            -x "*/__pycache__/*" "*.pyc"
           echo "artifact=$NAME" >> "$GITHUB_ENV"
 
       - name: Create/Update GitHub Release

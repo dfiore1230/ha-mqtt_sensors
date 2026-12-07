@@ -1,239 +1,325 @@
-from __future__ import annotations
-from datetime import timedelta
-import logging
-from homeassistant.components.binary_sensor import BinarySensorEntity, BinarySensorDeviceClass
-from homeassistant.helpers.entity import DeviceInfo, EntityCategory
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.util import dt as dt_util
+"""Binary sensor platform for HA MQTT Sensors."""
 
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+
+from . import MqttHub, MqttSensorsConfigEntry
 from .const import (
-    DOMAIN,
+    CONF_DEVICE_TYPE,
     CONF_NAME,
+    CONF_SENSOR_SOURCE,
+    CONTACT_CLOSED_EVENTS,
+    CONTACT_CLOSED_STATES,
+    CONTACT_OPEN_EVENTS,
+    CONTACT_OPEN_STATES,
+    DEFAULT_DEVICE_TYPE,
+    DEFAULT_SENSOR_SOURCE,
+    DOMAIN,
+    SENSOR_SOURCE_EVENT,
+    SENSOR_SOURCE_EXTERNAL,
+    SENSOR_SOURCE_INTERNAL,
+    SENSOR_SOURCE_STATE,
+    SUFFIX_AVAILABILITY,
+    TOPIC_ALARM,
+    TOPIC_BATTOK,
     TOPIC_CONTACT,
+    TOPIC_EVENT,
     TOPIC_REED,
     TOPIC_STATE,
     TOPIC_TAMPER,
-    TOPIC_BATTOK,
-    TOPIC_ALARM,
-    TOPIC_EVENT,
-    SUFFIX_AVAILABILITY,
-    CONF_DEVICE_TYPE,
-    DEFAULT_DEVICE_TYPE,
-    CONF_AVAIL_MINUTES,
-    DEFAULT_AVAIL_MINUTES,
-    CONTACT_OPEN_STATES,
-    CONTACT_CLOSED_STATES,
-    CONTACT_OPEN_EVENTS,
-    CONTACT_CLOSED_EVENTS,
-    CONF_SENSOR_SOURCE,
-    SENSOR_SOURCE_EXTERNAL,
-    SENSOR_SOURCE_INTERNAL,
 )
+from .util import bool_payload, parse_int
 
-async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities):
-    hub = hass.data[DOMAIN][entry.entry_id]
+_LOGGER = logging.getLogger(__name__)
+
+PARALLEL_UPDATES = 0
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: MqttSensorsConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up binary sensor entities."""
+    hub = entry.runtime_data
     base_name = entry.data[CONF_NAME]
-
-    dev_info = DeviceInfo(
-        identifiers={(DOMAIN, hub.combined_id)},
+    device_info = DeviceInfo(
+        identifiers={(DOMAIN, hub.registry_id)},
         name=base_name,
-        manufacturer="345MHz Receiver",
-        model="Honeywell/345 Contact",
+        manufacturer="rtl_433",
+        model="345 MHz receiver",
+    )
+    device_type = str(
+        entry.options.get(CONF_DEVICE_TYPE, DEFAULT_DEVICE_TYPE)
+    ).lower()
+    device_class = {
+        "door": BinarySensorDeviceClass.DOOR,
+        "leak": BinarySensorDeviceClass.MOISTURE,
+    }.get(device_type, BinarySensorDeviceClass.WINDOW)
+
+    async_add_entities(
+        [
+            ContactEntity(
+                hub,
+                entry,
+                device_info,
+                device_type.title(),
+                device_class,
+                translation_key=device_type,
+            ),
+            TamperEntity(hub, entry, device_info, "Tamper", "tamper"),
+            BatteryLowEntity(
+                hub,
+                entry,
+                device_info,
+                "Battery low",
+                "battery",
+                translation_key="battery_low",
+            ),
+            AlarmEntity(hub, entry, device_info, "Alarm", "alarm"),
+            AvailabilityEntity(
+                hub,
+                entry,
+                device_info,
+                "Connectivity",
+                "availability",
+                translation_key="connectivity",
+            ),
+        ]
     )
 
-    dtype = entry.options.get(CONF_DEVICE_TYPE, DEFAULT_DEVICE_TYPE).lower()
-    if dtype == "door":
-        main_name = f"{base_name} Door"
-        main_class = BinarySensorDeviceClass.DOOR
-    elif dtype == "leak":
-        main_name = f"{base_name} Leak"
-        main_class = BinarySensorDeviceClass.MOISTURE
-    else:
-        main_name = f"{base_name} Window"
-        main_class = BinarySensorDeviceClass.WINDOW
 
-    entities = [
-        ContactEntity(hub, entry, dev_info, main_name, main_class),
-        TamperEntity(hub, entry, dev_info, f"{base_name} Tamper"),
-        BatteryLowEntity(hub, entry, dev_info, f"{base_name} Battery"),
-        AlarmEntity(hub, entry, dev_info, f"{base_name} Alarm"),
-        AvailabilityEntity(hub, entry, dev_info, f"{base_name} Connectivity"),
-    ]
-    async_add_entities(entities)
+class _BaseBinarySensor(RestoreEntity, BinarySensorEntity):
+    """Base binary sensor with restored state."""
 
-class _BaseBin(RestoreEntity, BinarySensorEntity):
+    _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, hub, entry, dev_info: DeviceInfo, name: str, unique_suffix: str):
+    def __init__(
+        self,
+        hub: MqttHub,
+        entry: ConfigEntry,
+        device_info: DeviceInfo,
+        name: str,
+        unique_suffix: str | None = None,
+        *,
+        translation_key: str | None = None,
+        diagnostic: bool = False,
+    ) -> None:
+        """Initialize the entity."""
         self._hub = hub
         self._entry = entry
-        self._attr_name = name
-        self._attr_unique_id = f"{hub.combined_id}_{unique_suffix}"
-        self._attr_device_info = dev_info
-        self._removers = []
 
-    async def async_will_remove_from_hass(self) -> None:
-        for r in self._removers:
-            r()
-        self._removers.clear()
+        unique_suffix = unique_suffix or translation_key or name.lower().replace(
+            " ", "_"
+        )
+        self._attr_translation_key = translation_key or unique_suffix
+        self._attr_unique_id = f"{hub.registry_id}_{unique_suffix}"
+        self._attr_device_info = device_info
+        self._attr_entity_category = (
+            EntityCategory.DIAGNOSTIC if diagnostic else None
+        )
+        self._restored: bool | None = None
+        self._subscribed_suffixes = tuple(
+            getattr(type(self), "_subscribed_suffixes", ())
+        )
 
-class ContactEntity(_BaseBin):
-    def __init__(self, hub, entry, dev_info, name, device_class):
-        super().__init__(hub, entry, dev_info, name, "contact")
+    async def async_added_to_hass(self) -> None:
+        """Restore and subscribe to topic updates."""
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_state()) is not None:
+            if last.state == "on":
+                self._restored = True
+            elif last.state == "off":
+                self._restored = False
+
+        @callback
+        def update(_payload: Any) -> None:
+            self.async_write_ha_state()
+
+        for suffix in self._subscribed_suffixes:
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass, self._hub.signal_for(suffix), update
+                )
+            )
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self._hub.signal_for(SUFFIX_AVAILABILITY), update
+            )
+        )
+
+    @property
+    def available(self) -> bool:
+        """Return whether fresh device data is available."""
+        return self._hub.available
+
+
+class ContactEntity(_BaseBinarySensor):
+    """Normalized contact state."""
+
+    def __init__(
+        self,
+        hub: MqttHub,
+        entry: ConfigEntry,
+        device_info: DeviceInfo,
+        name: str,
+        device_class: BinarySensorDeviceClass,
+        *,
+        unique_suffix: str = "contact",
+        translation_key: str | None = None,
+    ) -> None:
+        """Initialize the contact entity."""
+        super().__init__(
+            hub,
+            entry,
+            device_info,
+            name,
+            unique_suffix,
+            translation_key=translation_key
+            or {
+                BinarySensorDeviceClass.DOOR: "door",
+                BinarySensorDeviceClass.MOISTURE: "leak",
+            }.get(device_class, "window"),
+        )
         self._attr_device_class = device_class
-        self._event_seen = False
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last and last.state in ("on", "off"):
-            self._hub.states[TOPIC_EVENT] = "160" if last.state == "on" else "128"
-        else:
-            # Default to a closed state so the entity has a sensible initial value
-            self._hub.states.setdefault(TOPIC_EVENT, "128")
-        @callback
-        def _poke(_payload: str):
-            self.async_write_ha_state()
-        @callback
-        def _on_event(_payload: str):
-            self._event_seen = True
-            self.async_write_ha_state()
-        for suffix in (TOPIC_CONTACT, TOPIC_REED, TOPIC_STATE):
-            self._removers.append(async_dispatcher_connect(self.hass, self._hub.signal_for(suffix), _poke))
-        self._removers.append(async_dispatcher_connect(self.hass, self._hub.signal_for(TOPIC_EVENT), _on_event))
-        self.async_write_ha_state()
+        self._subscribed_suffixes = (
+            TOPIC_CONTACT,
+            TOPIC_REED,
+            TOPIC_STATE,
+            TOPIC_EVENT,
+        )
 
     @property
-    def is_on(self):
-        source = self._entry.options.get(CONF_SENSOR_SOURCE)
+    def is_on(self) -> bool | None:
+        """Return the normalized contact state."""
+        source = self._entry.options.get(
+            CONF_SENSOR_SOURCE, DEFAULT_SENSOR_SOURCE
+        )
         if source == SENSOR_SOURCE_EXTERNAL:
-            contact = self._hub.states.get(TOPIC_CONTACT)
-            if contact is not None:
-                return str(contact) == "1"
+            return bool_payload(self._hub.states.get(TOPIC_CONTACT))
         if source == SENSOR_SOURCE_INTERNAL:
-            reed = self._hub.states.get(TOPIC_REED)
-            if reed is not None:
-                return str(reed) == "1"
-        event_raw = self._hub.states.get(TOPIC_EVENT)
-        event_val = None
-        if event_raw is not None:
-            try:
-                code = int(event_raw, 0)
-            except ValueError:
-                code = None
-            if code in CONTACT_OPEN_EVENTS:
-                event_val = True
-            elif code in CONTACT_CLOSED_EVENTS:
-                event_val = False
-            elif code is not None:
-                logging.getLogger(__name__).debug("Unknown event code %s", code)
+            return bool_payload(self._hub.states.get(TOPIC_REED))
+        if source == SENSOR_SOURCE_EVENT:
+            return self._event_value()
+        if source == SENSOR_SOURCE_STATE:
+            return self._state_value()
 
-        state_text = (self._hub.states.get(TOPIC_STATE) or "").lower()
-        state_val = None
-        if state_text in CONTACT_OPEN_STATES:
-            state_val = True
-        elif state_text in CONTACT_CLOSED_STATES:
-            state_val = False
+        values = {
+            TOPIC_CONTACT: bool_payload(self._hub.states.get(TOPIC_CONTACT)),
+            TOPIC_REED: bool_payload(self._hub.states.get(TOPIC_REED)),
+            TOPIC_EVENT: self._event_value(),
+            TOPIC_STATE: self._state_value(),
+        }
+        fresh = [
+            (self._hub.received_at.get(suffix), suffix, value)
+            for suffix, value in values.items()
+            if value is not None
+            and not self._hub.payload_retained.get(suffix, True)
+        ]
+        if fresh:
+            timestamped = [item for item in fresh if item[0] is not None]
+            if timestamped:
+                return max(timestamped, key=lambda item: item[0])[2]
+            # Retained status is authoritative for actual HA MQTT messages;
+            # this fallback keeps old/custom hubs deterministic.
+            return fresh[0][2]
+        for suffix, value in values.items():
+            if value is not None:
+                return value
+        return self._restored
 
-        if self._event_seen:
-            return event_val if event_val is not None else state_val
-        return state_val if state_val is not None else event_val
+    def _event_value(self) -> bool | None:
+        code = parse_int(self._hub.states.get(TOPIC_EVENT))
+        if code in CONTACT_OPEN_EVENTS:
+            return True
+        if code in CONTACT_CLOSED_EVENTS:
+            return False
+        if code is not None:
+            _LOGGER.debug("Unknown event code %s", code)
+        return None
 
-class TamperEntity(_BaseBin):
+    def _state_value(self) -> bool | None:
+        value = str(self._hub.states.get(TOPIC_STATE) or "").lower().strip()
+        if value in CONTACT_OPEN_STATES:
+            return True
+        if value in CONTACT_CLOSED_STATES:
+            return False
+        return None
+
+
+class _TopicBinarySensor(_BaseBinarySensor):
+    """A binary sensor backed by one MQTT field."""
+
+    _topic_suffix: str
+    _on_value: bool
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return normalized state for the configured topic."""
+        value = bool_payload(self._hub.states.get(self._topic_suffix))
+        if value is None:
+            return self._restored
+        return value is self._on_value
+
+
+class TamperEntity(_TopicBinarySensor):
+    """Tamper state."""
+
     _attr_device_class = BinarySensorDeviceClass.TAMPER
+    _topic_suffix = TOPIC_TAMPER
+    _on_value = True
+    _subscribed_suffixes = (TOPIC_TAMPER,)
 
-    def __init__(self, hub, entry, dev_info, name):
-        super().__init__(hub, entry, dev_info, name, "tamper")
 
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last and last.state in ("on", "off"):
-            self._hub.states[TOPIC_TAMPER] = "1" if last.state == "on" else "0"
-        @callback
-        def _on(_payload: str):
-            self.async_write_ha_state()
-        self._removers.append(async_dispatcher_connect(self.hass, self._hub.signal_for(TOPIC_TAMPER), _on))
-        self.async_write_ha_state()
+class BatteryLowEntity(_TopicBinarySensor):
+    """Low battery state."""
 
-    @property
-    def is_on(self):
-        v = self._hub.states.get(TOPIC_TAMPER)
-        return None if v is None else str(v) == "1"
-
-class BatteryLowEntity(_BaseBin):
     _attr_device_class = BinarySensorDeviceClass.BATTERY
+    _topic_suffix = TOPIC_BATTOK
+    _on_value = False
+    _subscribed_suffixes = (TOPIC_BATTOK,)
 
-    def __init__(self, hub, entry, dev_info, name):
-        super().__init__(hub, entry, dev_info, name, "battery")
 
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last and last.state in ("on", "off"):
-            self._hub.states[TOPIC_BATTOK] = "0" if last.state == "on" else "1"
-        @callback
-        def _on(_payload: str):
-            self.async_write_ha_state()
-        self._removers.append(async_dispatcher_connect(self.hass, self._hub.signal_for(TOPIC_BATTOK), _on))
-        self.async_write_ha_state()
+class AlarmEntity(_TopicBinarySensor):
+    """Alarm/problem state."""
 
-    @property
-    def is_on(self):
-        v = self._hub.states.get(TOPIC_BATTOK)
-        return None if v is None else str(v) == "0"  # battery_ok == 0 => low
-
-class AlarmEntity(_BaseBin):
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _topic_suffix = TOPIC_ALARM
+    _on_value = True
+    _subscribed_suffixes = (TOPIC_ALARM,)
 
-    def __init__(self, hub, entry, dev_info, name):
-        super().__init__(hub, entry, dev_info, name, "alarm")
 
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last and last.state in ("on", "off"):
-            self._hub.states[TOPIC_ALARM] = "1" if last.state == "on" else "0"
-        @callback
-        def _on(_payload: str):
-            self.async_write_ha_state()
-        self._removers.append(async_dispatcher_connect(self.hass, self._hub.signal_for(TOPIC_ALARM), _on))
-        self.async_write_ha_state()
+class AvailabilityEntity(_BaseBinarySensor):
+    """Sensor connectivity."""
 
-    @property
-    def is_on(self):
-        v = self._hub.states.get(TOPIC_ALARM)
-        return None if v is None else str(v) == "1"
-
-class AvailabilityEntity(_BaseBin):
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, hub, entry, dev_info, name):
-        super().__init__(hub, entry, dev_info, name, "availability")
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last and last.state in ("on", "off"):
-            if last.state == "on":
-                self._hub._last_seen_utc = dt_util.utcnow()
-            else:
-                minutes = self._entry.options.get(CONF_AVAIL_MINUTES, DEFAULT_AVAIL_MINUTES)
-                self._hub._last_seen_utc = dt_util.utcnow() - timedelta(minutes=minutes * 2)
-        @callback
-        def _tick(_payload: str):
-            self.async_write_ha_state()
-        self._removers.append(async_dispatcher_connect(self.hass, self._hub.signal_for(SUFFIX_AVAILABILITY), _tick))
-        self.async_write_ha_state()
+    @property
+    def available(self) -> bool:
+        """Connectivity remains visible while the MQTT client is down."""
+        return True
 
     @property
-    def is_on(self):
-        minutes = self._entry.options.get(CONF_AVAIL_MINUTES, DEFAULT_AVAIL_MINUTES)
-        last = self._hub.last_seen_utc
-        if not last:
+    def is_on(self) -> bool | None:
+        """Return whether the sensor has sent a fresh message recently."""
+        if not self._hub.mqtt_connected:
+            return False
+        if self._hub.last_seen_utc is None:
             return None
-        return (dt_util.utcnow() - last) < timedelta(minutes=minutes)
+        return self._hub.available

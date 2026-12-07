@@ -1,92 +1,158 @@
 # HA MQTT Sensors
 
-Home Assistant custom integration that creates a device with multiple entities from a 345MHz contact’s MQTT topics. Enter a sensor ID (e.g., `702442`) and the integration subscribes to `<prefix>/<id>/+` (default prefix `sensors_345`).
+Home Assistant custom integration for 345 MHz contact, door, window, and leak
+sensors published by `rtl_433` through MQTT.
+
+## Requirements
+
+- Home Assistant 2026.12 or newer
+- Home Assistant MQTT integration configured
+- An `rtl_433` publisher using individual MQTT fields
 
 ## Features
-- Device type selection per sensor: **door**, **window**, **leak**
-- Binary sensors: Contact, Tamper, Battery Low, Alarm, Connectivity
-- Sensors: Last Seen (timestamp), Event, Channel, Heartbeat, State (text), MIC, ID, Signal Strength
-- Availability/Connectivity turns **on** when a message was seen within N minutes (default 30)
 
-## MQTT Setup
-- This integration assumes
-  - You have an SDR Radio capturing the Sensor Signals and Relaying them via MQTT
-  - You have configured the MQTT Integration in Home Assistant 
-- I rtl_433 via Docker with the below compose example, more details on RTL_433 and this Docker Container can be found here: https://github.com/hertzg/rtl_433_docker
-  ```
-  RTL345:
-        restart: unless-stopped
-        container_name: rtl345
-        devices:
-          - '/dev/bus/usb'
-        environment:
-            - PUID=1001
-            - PGID=1001
-            - EXTRA_GID=20
-        command:
-            - '-Fmqtt://127.0.0.1,retain=1,devices=sensors_345[/id]'
-            - '-M utc'
-            - '-f 344975000'
-        image: hertzg/rtl_433
-  ```
-  
+- Door, window, and moisture device classes
+- Normalized contact, tamper, battery, alarm, and connectivity entities
+- Last-seen timestamp, RSSI, event, channel, heartbeat, state, MIC, and ID
+  diagnostics
+- Automatic source selection plus explicit external, internal, event, or state
+  selection
+- Retained-state-safe availability tracking
+- MQTT discovery for the default `sensors_345/+/id` topic
+- Config and reconfigure flows, translated entity names, and diagnostics export
 
-## HACS GUI Install
-- Add a custom repository with the url https://github.com/dfiore1230/ha-mqtt_sensors.git as type intgration
-- Search for "HA MQTT Sensors"
-- Install
+## Install
 
-## Manual Install
-- Copy this repo to `config/custom_components/ha_mqtt_sensors`
-- Restart Home Assistant
+### HACS
 
-## Add a sensor
-- Settings → Devices & services → Add Integration → **HA MQTT Sensors**
-- Sensor ID: `702442` (example)
-- Topic prefix: `sensors_345` or your bridge topic root
-- Device type: door | window | leak
-- Availability window: minutes until considered offline
+1. Add `https://github.com/dfiore1230/ha-mqtt_sensors` as a custom integration
+   repository.
+2. Install **HA MQTT Sensors**.
+3. Restart Home Assistant.
 
-## MQTT topics expected
-```
-<prefix>/<id>/time          e.g. 2025-08-16 01:10:15
-<prefix>/<id>/id            e.g. 702442
-<prefix>/<id>/channel       e.g. 10
-<prefix>/<id>/event         e.g. 128
-<prefix>/<id>/state         e.g. open
-<prefix>/<id>/contact_open  e.g. 1
-<prefix>/<id>/reed_open     e.g. 0
-<prefix>/<id>/alarm         e.g. 0
-<prefix>/<id>/tamper        e.g. 0
-<prefix>/<id>/battery_ok    e.g. 1
-<prefix>/<id>/heartbeat     e.g. 0
-<prefix>/<id>/mic           e.g. CRC
-<prefix>/<id>/rssi          e.g. -42
+### Manual
+
+Copy `custom_components/ha_mqtt_sensors` into the Home Assistant
+`config/custom_components` directory and restart Home Assistant.
+
+## rtl_433 example
+
+```yaml
+services:
+  rtl345:
+    restart: unless-stopped
+    image: hertzg/rtl_433
+    container_name: rtl345
+    devices:
+      - /dev/bus/usb
+    environment:
+      PUID: "1001"
+      PGID: "1001"
+      EXTRA_GID: "20"
+    command:
+      - "-Fmqtt://BROKER_HOST,retain=1,devices=sensors_345[/id]"
+      - "-M"
+      - "utc"
+      - "-f"
+      - "344975000"
 ```
 
-## Entity mapping
-- **Contact**: `event` 160/168/192/200/232 = open or 128/40/64/104 = closed, else `contact_open` → 1=open, else `reed_open` → 1=open, else `state` text `open/closed/wet/dry`
-- **Battery Low**: `battery_ok` == 0 → **on**
-- **Tamper**: `tamper` == 1 → **on**
-- **Alarm**: `alarm` == 1 → **on**
-- **Connectivity**: last message within N minutes → **on** (configurable)
-- **Heartbeat**: `heartbeat` integer (e.g., 0 or 1)
+Replace `BROKER_HOST`. Retaining state is supported; retained messages restore
+entity values but never count as proof that the radio sensor is currently
+online.
 
-## Mosquitto quick check
-```bash
-mosquitto_sub -h <BROKER_IP> -t 'sensors_345/+/+' -v
-mosquitto_sub -h <BROKER_IP> -t 'sensors_345/702442/#' -v
+## Configure
+
+Open **Settings > Devices & services > Add integration > HA MQTT Sensors**.
+
+- **Sensor ID:** radio identifier, such as `702442`
+- **Topic prefix:** topic root, such as `sensors_345`
+- **Sensor type:** door, window, or leak
+- **Contact source:** automatic, external, internal, event, or state
+- **Availability window:** timeout before device entities become unavailable
+- **Availability check interval:** seconds between timeout checks
+
+The default MQTT discovery topic is `sensors_345/+/id`. Custom prefixes can
+still be configured manually.
+
+## Topics
+
+```text
+<prefix>/<id>/time
+<prefix>/<id>/id
+<prefix>/<id>/channel
+<prefix>/<id>/event
+<prefix>/<id>/state
+<prefix>/<id>/contact_open
+<prefix>/<id>/reed_open
+<prefix>/<id>/alarm
+<prefix>/<id>/tamper
+<prefix>/<id>/battery_ok
+<prefix>/<id>/heartbeat
+<prefix>/<id>/mic
+<prefix>/<id>/rssi
 ```
 
-## Configuration Options
+## Interpretation
 
-The integration exposes several options via the Home Assistant UI:
+- `contact_open` and `reed_open`: `1` means open
+- `event`: known open codes are `160`, `168`, `192`, `200`, and `232`; known
+  closed codes are `128`, `40`, `64`, and `104`
+- `state`: recognizes `open`, `opened`, `wet`, `leak`, `close`, `closed`, and
+  `dry`
+- `battery_ok`: `0` means battery low
+- `tamper` and `alarm`: `1` means active
+- Connectivity requires a fresh, non-retained MQTT transmission within the
+  configured window and an active MQTT client
 
-| Option | Description |
-|-------|-------------|
-| Topic Prefix | MQTT topic prefix |
-| Sensor Type | Device type for sensor (door/window/leak) |
-| Availability Window | Minutes until the device is considered offline |
-| Availability Tick Interval | Seconds between availability updates |
-| Sensor Source | Source for contact state (external/internal) |
+Unknown or malformed values remain unknown rather than being forced to closed
+or off.
 
+## Troubleshooting
+
+1. Verify the MQTT integration is connected.
+2. Listen with:
+
+   ```bash
+   mosquitto_sub -h BROKER_HOST -t 'sensors_345/+/+' -v
+   ```
+
+3. Confirm the sensor ID and prefix exactly match the published topic.
+4. Check Developer Tools for the diagnostic Connectivity entity.
+5. Download diagnostics from the integration entry when reporting an issue.
+6. If timestamps are shifted, confirm rtl_433 uses UTC output.
+
+## Automations
+
+```yaml
+automation:
+  - alias: Leak warning
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.basement_leak
+        to: "on"
+    actions:
+      - action: notify.mobile_app_phone
+        data:
+          message: Basement leak detected
+```
+
+Use Battery low, Tamper, Alarm, and Connectivity as additional automation
+triggers.
+
+## Remove
+
+Remove each HA MQTT Sensors config entry from **Settings > Devices & services**.
+Then remove the custom component through HACS or delete its
+`custom_components/ha_mqtt_sensors` directory and restart Home Assistant.
+
+## Supported devices and limitations
+
+This release targets Honeywell/Ademco-style 345 MHz payloads emitted in the
+individual topic layout shown above. Other rtl_433 protocols may need a
+different topic format or event-code mapping. Custom broker prefixes are
+manual configuration only.
+
+## License
+
+MIT

@@ -1,122 +1,236 @@
+"""The HA MQTT Sensors integration."""
+
 from __future__ import annotations
+
+from collections.abc import Callable
 from datetime import datetime, timedelta
 import logging
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.config_entries import ConfigEntry
+from typing import Any
+
 from homeassistant.components import mqtt
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    DOMAIN,
-    PLATFORMS,
-    CONF_SENSOR_ID,
+    CONF_AVAIL_MINUTES,
+    CONF_AVAIL_TICK,
     CONF_PREFIX,
+    CONF_SENSOR_ID,
+    DEFAULT_AVAIL_MINUTES,
+    DEFAULT_AVAIL_TICK,
     DEFAULT_PREFIX,
+    DOMAIN,
+    KNOWN_TOPICS,
+    MAX_PAYLOAD_LENGTH,
+    PLATFORMS,
     SIG_UPDATE,
     SUFFIX_AVAILABILITY,
-    CONF_AVAIL_TICK,
-    DEFAULT_AVAIL_TICK,
 )
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+_LOGGER = logging.getLogger(__name__)
+
+type MqttSensorsConfigEntry = ConfigEntry[MqttHub]
+
+
+async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
+    """Set up HA MQTT Sensors."""
     return True
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    hass.data.setdefault(DOMAIN, {})
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: MqttSensorsConfigEntry
+) -> None:
+    """Set up a sensor from a config entry."""
     hub = MqttHub(hass, entry)
     await hub.async_setup()
-    hass.data[DOMAIN][entry.entry_id] = hub
+    entry.runtime_data = hub
     entry.async_on_unload(entry.add_update_listener(_update_listener))
+    entry.async_on_unload(hub.async_unload)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    return True
-
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unloaded and entry.entry_id in hass.data.get(DOMAIN, {}):
-        await hass.data[DOMAIN][entry.entry_id].async_unload()
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-    return unloaded
 
 
-async def _update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle config entry updates by reloading entry."""
+async def async_unload_entry(
+    hass: HomeAssistant, entry: MqttSensorsConfigEntry
+) -> bool:
+    """Unload a sensor config entry."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def _update_listener(
+    hass: HomeAssistant, entry: MqttSensorsConfigEntry
+) -> None:
+    """Reload an updated config entry."""
     await hass.config_entries.async_reload(entry.entry_id)
 
+
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> bool:
+    """Migrate an HA MQTT Sensors config entry."""
+    from .config_flow import async_migrate_entry as migrate_entry
+
+    return await migrate_entry(hass, entry)
+
+
 class MqttHub:
-    """Subscribe to <prefix>/<id>/+ and cache latest values; track availability."""
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Subscribe to and cache one rtl_433 sensor's MQTT state."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry: MqttSensorsConfigEntry
+    ) -> None:
+        """Initialize the hub."""
         self.hass = hass
         self.entry = entry
-        self.sensor_id: str = entry.data[CONF_SENSOR_ID]
-        self.prefix: str = entry.options.get(CONF_PREFIX) or entry.data.get(CONF_PREFIX, DEFAULT_PREFIX)
-        self.combined_id: str = f"{self.prefix}_{self.sensor_id}"
+        self.sensor_id = str(entry.data[CONF_SENSOR_ID])
+        self.prefix = str(
+            entry.options.get(
+                CONF_PREFIX, entry.data.get(CONF_PREFIX, DEFAULT_PREFIX)
+            )
+        )
+        # Config-entry unique IDs created by old versions include the prefix.
+        # Never recompute them when an option changes: registry identity must
+        # survive a prefix change.
+        self.registry_id = str(entry.unique_id or self.sensor_id)
+        self.combined_id = self.registry_id
         self._base = f"{self.prefix}/{self.sensor_id}"
-        self.states: dict[str, str | None] = {}
-        self._unsub_mqtt = None
-        self._unsub_timer = None
-        self._last_seen_utc = None  # datetime
-        self._tick_seconds = entry.options.get(CONF_AVAIL_TICK, DEFAULT_AVAIL_TICK)
-
-    async def async_setup(self) -> None:
-        await mqtt.async_wait_for_mqtt_client(self.hass)
-        topic = f"{self._base}/+"
-
-        def _cb(msg):
-            suffix = msg.topic.split("/")[-1]
-            if not suffix:
-                logging.getLogger(__name__).warning("Received MQTT message with empty suffix on topic %s", msg.topic)
-                return
-            try:
-                payload = msg.payload.decode("utf-8", "ignore") if isinstance(msg.payload, bytes) else str(msg.payload)
-            except Exception:
-                logging.getLogger(__name__).warning("Unable to decode payload on topic %s", msg.topic)
-                return
-            payload = payload.strip()
-            self.states[suffix] = payload
-            self._last_seen_utc = dt_util.utcnow()
-            self.hass.loop.call_soon_threadsafe(
-                async_dispatcher_send,
-                self.hass,
-                self._signal_name(suffix),
-                payload,
-            )
-            self.hass.loop.call_soon_threadsafe(
-                async_dispatcher_send,
-                self.hass,
-                self._signal_name(SUFFIX_AVAILABILITY),
-                "tick",
-            )
-
-        self._unsub_mqtt = await mqtt.async_subscribe(self.hass, topic, _cb, qos=0, encoding=None)
-        self._unsub_timer = async_track_time_interval(
-            self.hass, self._availability_tick, timedelta(seconds=self._tick_seconds)
+        self.states: dict[str, str] = {}
+        self.payload_retained: dict[str, bool] = {}
+        self.received_at: dict[str, datetime] = {}
+        self._unsub_mqtt: Callable[[], None] | None = None
+        self._unsub_connection: Callable[[], None] | None = None
+        self._unsub_timer: Callable[[], None] | None = None
+        self._last_seen_utc: datetime | None = None
+        self._mqtt_connected = False
+        self._tick_seconds = int(
+            entry.options.get(CONF_AVAIL_TICK, DEFAULT_AVAIL_TICK)
         )
 
-    async def async_unload(self) -> None:
-        if self._unsub_mqtt:
-            self._unsub_mqtt()
-            self._unsub_mqtt = None
-        if self._unsub_timer:
-            self._unsub_timer()
-            self._unsub_timer = None
+    async def async_setup(self) -> None:
+        """Subscribe to MQTT and start availability updates."""
+        if not await mqtt.async_wait_for_mqtt_client(self.hass):
+            raise ConfigEntryNotReady("The MQTT client is not available")
+        self._mqtt_connected = mqtt.is_connected(self.hass)
+        self._unsub_connection = mqtt.async_subscribe_connection_status(
+            self.hass, self._connection_status
+        )
+        self._unsub_mqtt = await mqtt.async_subscribe(
+            self.hass, f"{self._base}/+", self._message_received, qos=0
+        )
+        self._unsub_timer = async_track_time_interval(
+            self.hass,
+            self._availability_tick,
+            timedelta(seconds=self._tick_seconds),
+        )
 
     @callback
-    def _availability_tick(self, _now) -> None:
-        """Periodic callback to update availability state."""
-        async_dispatcher_send(self.hass, self._signal_name(SUFFIX_AVAILABILITY), "tick")
+    def async_unload(self) -> None:
+        """Unsubscribe from MQTT and timers."""
+        for remover in (
+            self._unsub_mqtt,
+            self._unsub_connection,
+            self._unsub_timer,
+        ):
+            if remover is not None:
+                remover()
+        self._unsub_mqtt = None
+        self._unsub_connection = None
+        self._unsub_timer = None
 
-    def _signal_name(self, suffix: str) -> str:
-        return f"{SIG_UPDATE}_{self.entry.entry_id}_{suffix}"
+    @callback
+    def _message_received(self, msg: mqtt.ReceiveMessage) -> None:
+        """Handle an MQTT update."""
+        if not msg.topic.startswith(f"{self._base}/"):
+            return
+        suffix = msg.topic[len(self._base) + 1 :]
+        if suffix not in KNOWN_TOPICS:
+            _LOGGER.debug("Ignoring unknown MQTT suffix %s on %s", suffix, msg.topic)
+            return
+
+        payload = msg.payload
+        if isinstance(payload, bytes):
+            try:
+                payload = payload.decode("utf-8")
+            except UnicodeDecodeError:
+                _LOGGER.warning("Ignoring non-UTF-8 payload on %s", msg.topic)
+                return
+        payload = str(payload).strip()
+        if len(payload) > MAX_PAYLOAD_LENGTH:
+            _LOGGER.warning("Ignoring oversized MQTT payload on %s", msg.topic)
+            return
+
+        self.states[suffix] = payload
+        retained = bool(getattr(msg, "retain", False))
+        self.payload_retained[suffix] = retained
+        self.received_at[suffix] = dt_util.utcnow()
+        async_dispatcher_send(
+            self.hass, self._signal_name(suffix), payload
+        )
+
+        # Retained messages restore the displayed state, but say nothing
+        # about whether the device is alive now.
+        if not retained:
+            self._last_seen_utc = dt_util.utcnow()
+            self._mqtt_connected = True
+            async_dispatcher_send(
+                self.hass, self._signal_name(SUFFIX_AVAILABILITY), "tick"
+            )
+
+    @callback
+    def _connection_status(self, connected: bool) -> None:
+        """Handle MQTT connection changes."""
+        changed = self._mqtt_connected != connected
+        self._mqtt_connected = connected
+        if changed:
+            _LOGGER.info(
+                "MQTT connection %s for %s",
+                "restored" if connected else "lost",
+                self._base,
+            )
+        async_dispatcher_send(
+            self.hass, self._signal_name(SUFFIX_AVAILABILITY), "tick"
+        )
+
+    @callback
+    def _availability_tick(self, _now: datetime) -> None:
+        """Periodically update availability."""
+        async_dispatcher_send(
+            self.hass, self._signal_name(SUFFIX_AVAILABILITY), "tick"
+        )
 
     def signal_for(self, suffix: str) -> str:
-        return self._signal_name(suffix)
+        """Return the dispatcher signal for an MQTT field."""
+        return f"{SIG_UPDATE}_{self.entry.entry_id}_{suffix}"
+
+    def _signal_name(self, suffix: str) -> str:
+        return self.signal_for(suffix)
 
     @property
     def base_topic(self) -> str:
+        """Return the subscribed base topic."""
         return self._base
 
     @property
     def last_seen_utc(self) -> datetime | None:
+        """Return the last fresh reception time."""
         return self._last_seen_utc
+
+    @property
+    def mqtt_connected(self) -> bool:
+        """Return whether the MQTT client is connected."""
+        return self._mqtt_connected
+
+    @property
+    def available(self) -> bool:
+        """Return whether the MQTT-connected sensor is within its timeout."""
+        if not self._mqtt_connected or self._last_seen_utc is None:
+            return False
+        minutes = int(
+            self.entry.options.get(CONF_AVAIL_MINUTES, DEFAULT_AVAIL_MINUTES)
+        )
+        return (dt_util.utcnow() - self._last_seen_utc) < timedelta(
+            minutes=minutes
+        )

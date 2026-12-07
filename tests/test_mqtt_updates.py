@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import timedelta
 
 from custom_components.ha_mqtt_sensors import MqttHub
 from custom_components.ha_mqtt_sensors.const import (
@@ -8,10 +9,18 @@ from custom_components.ha_mqtt_sensors.const import (
     CONF_PREFIX,
     DEFAULT_PREFIX,
     CONF_SENSOR_SOURCE,
+    CONF_AVAIL_MINUTES,
     SENSOR_SOURCE_EXTERNAL,
     SENSOR_SOURCE_INTERNAL,
+    MAX_PAYLOAD_LENGTH,
+    TOPIC_EVENT,
+    TOPIC_STATE,
 )
-from custom_components.ha_mqtt_sensors.binary_sensor import ContactEntity
+from custom_components.ha_mqtt_sensors.binary_sensor import (
+    AvailabilityEntity,
+    BatteryLowEntity,
+    ContactEntity,
+)
 from custom_components.ha_mqtt_sensors.sensor import IntTopicSensor, LastSeenSensor, SignalStrengthSensor
 from custom_components.ha_mqtt_sensors.util import parse_datetime_utc
 from homeassistant.config_entries import ConfigEntry
@@ -19,6 +28,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.mqtt import subscriptions
 import homeassistant.helpers.restore_state as restore_state
+from homeassistant.util import dt as dt_util
 
 
 def test_contact_entity_state_updates(hass):
@@ -35,7 +45,7 @@ def test_contact_entity_state_updates(hass):
     entity.hass = hass
     asyncio.run(entity.async_added_to_hass())
 
-    assert entity.is_on is False
+    assert entity.is_on is None
 
     topic = f"{DEFAULT_PREFIX}/{sensor_id}/state"
     callback = subscriptions[f"{DEFAULT_PREFIX}/{sensor_id}/+"]
@@ -63,7 +73,7 @@ def test_contact_entity_event_updates(hass):
     entity.hass = hass
     asyncio.run(entity.async_added_to_hass())
 
-    assert entity.is_on is False
+    assert entity.is_on is None
 
     topic = f"{DEFAULT_PREFIX}/{sensor_id}/event"
     callback = subscriptions[f"{DEFAULT_PREFIX}/{sensor_id}/+"]
@@ -81,7 +91,7 @@ def test_contact_entity_event_updates(hass):
         assert entity.is_on is False
 
 
-def test_contact_ignores_topics_by_default(hass):
+def test_contact_auto_prefers_direct_topics(hass):
     sensor_id = "abc123"
     entry = ConfigEntry(
         data={CONF_SENSOR_ID: sensor_id, CONF_NAME: "Test", CONF_PREFIX: DEFAULT_PREFIX},
@@ -103,11 +113,11 @@ def test_contact_ignores_topics_by_default(hass):
             self.payload = payload
 
     callback(Msg(f"{DEFAULT_PREFIX}/{sensor_id}/contact_open", "1"))
-    assert entity.is_on is False
+    assert entity.is_on is True
     callback(Msg(f"{DEFAULT_PREFIX}/{sensor_id}/event", "128"))
     assert entity.is_on is False
     callback(Msg(f"{DEFAULT_PREFIX}/{sensor_id}/reed_open", "1"))
-    assert entity.is_on is False
+    assert entity.is_on is True
 
 
 def test_contact_topic_enabled_option(hass):
@@ -193,7 +203,7 @@ def test_contact_event_updates_after_restore(hass):
     assert entity.is_on is True
 
 
-def test_unique_id_includes_prefix(hass):
+def test_unique_id_does_not_change_with_prefix(hass):
     sensor_id = "abc123"
     prefix = "testp"
     entry = ConfigEntry(
@@ -203,7 +213,36 @@ def test_unique_id_includes_prefix(hass):
     )
     hub = MqttHub(hass, entry)
     entity = ContactEntity(hub, entry, DeviceInfo(), "Test Door", BinarySensorDeviceClass.DOOR)
-    assert entity._attr_unique_id == f"{prefix}_{sensor_id}_contact"
+    assert entity._attr_unique_id == f"{sensor_id}_contact"
+
+
+def test_legacy_diagnostic_unique_ids_are_preserved(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={},
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+
+    battery = BatteryLowEntity(
+        hub,
+        entry,
+        DeviceInfo(),
+        "Battery low",
+        "battery",
+        translation_key="battery_low",
+    )
+    availability = AvailabilityEntity(
+        hub,
+        entry,
+        DeviceInfo(),
+        "Connectivity",
+        "availability",
+        translation_key="connectivity",
+    )
+
+    assert battery._attr_unique_id == "abc123_battery"
+    assert availability._attr_unique_id == "abc123_availability"
 
 
 def test_hub_uses_prefix_from_options(hass):
@@ -254,7 +293,25 @@ def test_int_sensor_restores_state(hass):
     assert entity.native_value == 5
 
 
-def test_last_seen_sensor_restores_state_and_hub(hass):
+def test_restored_state_does_not_replace_mqtt_state(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={},
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    hub.states["event"] = "160"
+    entity = IntTopicSensor(hub, entry, DeviceInfo(), "Test Event", "event")
+    entity.hass = hass
+    entity.entity_id = "sensor.test_event"
+    restore_state.last_states[entity.entity_id] = restore_state.State("128")
+
+    asyncio.run(entity.async_added_to_hass())
+
+    assert entity.native_value == 160
+
+
+def test_last_seen_sensor_restores_value_without_faking_liveness(hass):
     sensor_id = "abc123"
     entry = ConfigEntry(
         data={CONF_SENSOR_ID: sensor_id, CONF_NAME: "Test", CONF_PREFIX: DEFAULT_PREFIX},
@@ -273,7 +330,7 @@ def test_last_seen_sensor_restores_state_and_hub(hass):
 
     parsed = parse_datetime_utc(hass, ts)
     assert entity.native_value == parsed
-    assert hub.last_seen_utc == parsed
+    assert hub.last_seen_utc is None
 
 
 def test_rssi_sensor_updates(hass):
@@ -329,5 +386,124 @@ def test_unknown_event_logs_debug(hass, caplog):
         callback(Msg(topic, "999"))
         _ = entity.is_on
         assert "Unknown event code 999" in caplog.text
+
+
+def test_retained_message_restores_value_without_marking_online(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={CONF_PREFIX: DEFAULT_PREFIX},
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    asyncio.run(hub.async_setup())
+    callback = subscriptions[f"{DEFAULT_PREFIX}/abc123/+"]
+
+    class RetainedMessage:
+        topic = f"{DEFAULT_PREFIX}/abc123/state"
+        payload = "open"
+        retain = True
+
+    callback(RetainedMessage())
+
+    assert hub.states[TOPIC_STATE] == "open"
+    assert hub.payload_retained[TOPIC_STATE] is True
+    assert hub.last_seen_utc is None
+    assert hub.available is False
+
+
+def test_fresh_message_marks_sensor_online(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={CONF_PREFIX: DEFAULT_PREFIX},
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    asyncio.run(hub.async_setup())
+    callback = subscriptions[f"{DEFAULT_PREFIX}/abc123/+"]
+
+    class FreshMessage:
+        topic = f"{DEFAULT_PREFIX}/abc123/event"
+        payload = "160"
+        retain = False
+
+    callback(FreshMessage())
+
+    assert hub.states[TOPIC_EVENT] == "160"
+    assert hub.last_seen_utc is not None
+    assert hub.available is True
+
+
+def test_unknown_and_oversized_payloads_are_ignored(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={CONF_PREFIX: DEFAULT_PREFIX},
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    asyncio.run(hub.async_setup())
+    callback = subscriptions[f"{DEFAULT_PREFIX}/abc123/+"]
+
+    class Message:
+        retain = False
+
+        def __init__(self, suffix, payload):
+            self.topic = f"{DEFAULT_PREFIX}/abc123/{suffix}"
+            self.payload = payload
+
+    callback(Message("unknown", "value"))
+    callback(Message("state", "x" * (MAX_PAYLOAD_LENGTH + 1)))
+
+    assert "unknown" not in hub.states
+    assert "state" not in hub.states
+    assert hub.last_seen_utc is None
+
+
+def test_prefix_option_change_preserves_registry_identity(hass):
+    entry = ConfigEntry(
+        data={
+            CONF_SENSOR_ID: "abc123",
+            CONF_NAME: "Test",
+            CONF_PREFIX: "old_prefix",
+        },
+        options={CONF_PREFIX: "new_prefix"},
+        entry_id="entry1",
+        unique_id="old_prefix_abc123",
+    )
+    hub = MqttHub(hass, entry)
+
+    assert hub.base_topic == "new_prefix/abc123"
+    assert hub.registry_id == "old_prefix_abc123"
+
+
+def test_mqtt_disconnect_updates_availability(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={CONF_PREFIX: DEFAULT_PREFIX},
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    asyncio.run(hub.async_setup())
+    hub._last_seen_utc = dt_util.utcnow()
+
+    hub._connection_status(False)
+
+    assert hub.mqtt_connected is False
+    assert hub.available is False
+
+
+def test_stale_sensor_is_unavailable(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={
+            CONF_PREFIX: DEFAULT_PREFIX,
+            CONF_AVAIL_MINUTES: 5,
+        },
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    hub._mqtt_connected = True
+    hub._last_seen_utc = dt_util.utcnow() - timedelta(minutes=6)
+
+    assert hub.available is False
 
 

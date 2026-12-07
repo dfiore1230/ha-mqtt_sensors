@@ -1,46 +1,174 @@
 {
-  "title": "HA MQTT Sensors",
   "config": {
     "step": {
       "user": {
-        "title": "Add MQTT Sensor",
-        "description": "Enter the sensor ID and settings",
+        "title": "Add MQTT sensor",
+        "description": "Connect one rtl_433 sensor topic published by the MQTT integration.",
         "data": {
           "sensor_id": "Sensor ID",
           "name": "Name",
           "topic_prefix": "Topic prefix",
-          "device_type": "Sensor type (door/window/leak)",
-          "availability_minutes": "Availability window (minutes)",
-          "availability_tick_seconds": "Availability tick interval (seconds)",
-          "sensor_source": {
-            "name": "Sensor source",
-            "options": {
-              "external": "Use External Sensor",
-              "internal": "Use Internal Sensor"
-            }
-          }
+          "device_type": "Sensor type",
+          "availability_minutes": "Availability window",
+          "availability_tick_seconds": "Availability check interval",
+          "sensor_source": "Contact source"
+        },
+        "data_description": {
+          "sensor_id": "The final topic segment identifying the radio device.",
+          "name": "The device name shown in Home Assistant.",
+          "topic_prefix": "The MQTT topic root before the sensor ID.",
+          "device_type": "How Home Assistant should represent the contact.",
+          "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
+          "availability_tick_seconds": "Seconds between availability checks.",
+          "sensor_source": "Which rtl_433 field should determine contact state."
+        }
+      },
+      "discovery_confirm": {
+        "title": "Discovered MQTT sensor",
+        "description": "A sensor was found on the configured MQTT discovery topic. Review its settings before adding it.",
+        "data": {
+          "sensor_id": "Sensor ID",
+          "name": "Name",
+          "topic_prefix": "Topic prefix",
+          "device_type": "Sensor type",
+          "availability_minutes": "Availability window",
+          "availability_tick_seconds": "Availability check interval",
+          "sensor_source": "Contact source"
+        },
+        "data_description": {
+          "sensor_id": "The discovered MQTT sensor identifier.",
+          "name": "The device name shown in Home Assistant.",
+          "topic_prefix": "The discovered MQTT topic root.",
+          "device_type": "How Home Assistant should represent the contact.",
+          "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
+          "availability_tick_seconds": "Seconds between availability checks.",
+          "sensor_source": "Which rtl_433 field should determine contact state."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure MQTT sensor",
+        "description": "Change the device name, topic, and interpretation without replacing the sensor.",
+        "data": {
+          "name": "Name",
+          "topic_prefix": "Topic prefix",
+          "device_type": "Sensor type",
+          "availability_minutes": "Availability window",
+          "availability_tick_seconds": "Availability check interval",
+          "sensor_source": "Contact source"
+        },
+        "data_description": {
+          "name": "The device name shown in Home Assistant.",
+          "topic_prefix": "The MQTT topic root before the sensor ID.",
+          "device_type": "How Home Assistant should represent the contact.",
+          "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
+          "availability_tick_seconds": "Seconds between availability checks.",
+          "sensor_source": "Which rtl_433 field should determine contact state."
         }
       }
+    },
+    "error": {
+      "mqtt_unavailable": "The MQTT integration is not available.",
+      "sensor_id_empty": "Enter a sensor ID.",
+      "sensor_id_invalid": "The sensor ID cannot contain MQTT wildcards or slashes.",
+      "sensor_id_too_long": "The sensor ID is too long.",
+      "topic_prefix_empty": "Enter an MQTT topic prefix.",
+      "topic_prefix_invalid": "The prefix cannot contain wildcards or empty path segments.",
+      "topic_prefix_too_long": "The topic prefix is too long."
+    },
+    "abort": {
+      "already_configured": "This MQTT sensor is already configured.",
+      "not_supported": "This MQTT topic cannot identify an rtl_433 sensor.",
+      "reconfigure_successful": "The MQTT sensor was updated."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "HA MQTT Sensors Options",
-        "description": "Adjust topic prefix, sensor type, and availability window",
+        "title": "MQTT sensor options",
+        "description": "Change interpretation and availability settings.",
         "data": {
           "topic_prefix": "Topic prefix",
-          "device_type": "Sensor type (door/window/leak)",
-          "availability_minutes": "Availability window (minutes)",
-          "availability_tick_seconds": "Availability tick interval (seconds)",
-          "sensor_source": {
-            "name": "Sensor source",
-            "options": {
-              "external": "Use External Sensor",
-              "internal": "Use Internal Sensor"
-            }
-          }
+          "device_type": "Sensor type",
+          "availability_minutes": "Availability window",
+          "availability_tick_seconds": "Availability check interval",
+          "sensor_source": "Contact source"
+        },
+        "data_description": {
+          "topic_prefix": "The MQTT topic root before the sensor ID.",
+          "device_type": "How Home Assistant should represent the contact.",
+          "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
+          "availability_tick_seconds": "Seconds between availability checks.",
+          "sensor_source": "Which rtl_433 field should determine contact state."
         }
+      }
+    }
+  },
+  "selector": {
+    "device_type": {
+      "options": {
+        "door": "Door",
+        "window": "Window",
+        "leak": "Leak"
+      }
+    },
+    "sensor_source": {
+      "options": {
+        "auto": "Automatic",
+        "external": "External contact",
+        "internal": "Internal reed",
+        "event": "Event code",
+        "state": "State text"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "door": {
+        "name": "Door"
+      },
+      "window": {
+        "name": "Window"
+      },
+      "leak": {
+        "name": "Leak"
+      },
+      "tamper": {
+        "name": "Tamper"
+      },
+      "battery_low": {
+        "name": "Battery low"
+      },
+      "alarm": {
+        "name": "Alarm"
+      },
+      "connectivity": {
+        "name": "Connectivity"
+      }
+    },
+    "sensor": {
+      "last_seen": {
+        "name": "Last seen"
+      },
+      "event": {
+        "name": "Event"
+      },
+      "channel": {
+        "name": "Channel"
+      },
+      "heartbeat": {
+        "name": "Heartbeat"
+      },
+      "rssi": {
+        "name": "RSSI"
+      },
+      "state": {
+        "name": "State text"
+      },
+      "mic": {
+        "name": "MIC"
+      },
+      "id": {
+        "name": "Sensor ID"
       }
     }
   }

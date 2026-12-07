@@ -28,12 +28,14 @@ def test_manual_strptime_fallback(hass, stub_hub):
     assert sensor.native_value == datetime(2023, 3, 10, 12, 34, 56, tzinfo=timezone.utc)
 
 
-def test_dst_nonexistent_time_returns_none(hass, stub_hub):
+def test_naive_rtl_timestamp_is_utc_even_during_dst_transition(hass, stub_hub):
     hass.config.time_zone = "America/New_York"
     hub = stub_hub
     hub.states[TOPIC_TIME] = "2023-03-12 02:30:00"
     sensor = _make_sensor(hass, hub)
-    assert sensor.native_value is None
+    assert sensor.native_value == datetime(
+        2023, 3, 12, 2, 30, tzinfo=timezone.utc
+    )
 
 
 def test_future_timestamp_returns_now(hass, stub_hub):
