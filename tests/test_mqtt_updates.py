@@ -411,6 +411,54 @@ def test_retained_message_restores_value_without_marking_online(hass):
     assert hub.available is False
 
 
+def test_retained_time_uses_reported_timestamp_for_availability(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={
+            CONF_PREFIX: DEFAULT_PREFIX,
+            CONF_AVAIL_MINUTES: 90,
+        },
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    asyncio.run(hub.async_setup())
+    callback = subscriptions[f"{DEFAULT_PREFIX}/abc123/+"]
+
+    class RetainedTime:
+        topic = f"{DEFAULT_PREFIX}/abc123/time"
+        payload = dt_util.utcnow().isoformat()
+        retain = True
+
+    callback(RetainedTime())
+
+    assert hub.last_seen_utc is not None
+    assert hub.available is True
+
+
+def test_stale_retained_time_remains_unavailable(hass):
+    entry = ConfigEntry(
+        data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},
+        options={
+            CONF_PREFIX: DEFAULT_PREFIX,
+            CONF_AVAIL_MINUTES: 5,
+        },
+        entry_id="entry1",
+    )
+    hub = MqttHub(hass, entry)
+    asyncio.run(hub.async_setup())
+    callback = subscriptions[f"{DEFAULT_PREFIX}/abc123/+"]
+
+    class StaleRetainedTime:
+        topic = f"{DEFAULT_PREFIX}/abc123/time"
+        payload = (dt_util.utcnow() - timedelta(minutes=10)).isoformat()
+        retain = True
+
+    callback(StaleRetainedTime())
+
+    assert hub.last_seen_utc is not None
+    assert hub.available is False
+
+
 def test_fresh_message_marks_sensor_online(hass):
     entry = ConfigEntry(
         data={CONF_SENSOR_ID: "abc123", CONF_NAME: "Test"},

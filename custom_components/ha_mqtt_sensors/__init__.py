@@ -29,7 +29,9 @@ from .const import (
     PLATFORMS,
     SIG_UPDATE,
     SUFFIX_AVAILABILITY,
+    TOPIC_TIME,
 )
+from .util import parse_datetime_utc
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -166,10 +168,27 @@ class MqttHub:
         )
 
         # Retained messages restore the displayed state, but say nothing
-        # about whether the device is alive now.
+        # about whether the device is alive now unless rtl_433 provided a
+        # trustworthy sensor timestamp in the retained `time` field.
         if not retained:
             self._last_seen_utc = dt_util.utcnow()
             self._mqtt_connected = True
+        elif suffix == TOPIC_TIME:
+            reported_at = parse_datetime_utc(self.hass, payload)
+            if reported_at is not None:
+                if (
+                    self._last_seen_utc is None
+                    or reported_at > self._last_seen_utc
+                ):
+                    self._last_seen_utc = reported_at
+            else:
+                _LOGGER.warning(
+                    "Ignoring invalid retained timestamp on %s", msg.topic
+                )
+
+        if not retained or (
+            suffix == TOPIC_TIME and self._last_seen_utc is not None
+        ):
             async_dispatcher_send(
                 self.hass, self._signal_name(SUFFIX_AVAILABILITY), "tick"
             )

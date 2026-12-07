@@ -9,6 +9,16 @@ corresponding changelog section and concise GitHub release notes.
 
 No unreleased changes.
 
+## [1.0.3] - 2026-12-07
+
+### Fixed
+
+- Retained rtl_433 `time` messages now establish availability from their
+  actual UTC sensor timestamp, allowing newly configured and restarted
+  entries to show retained state instead of remaining unavailable.
+- Arbitrary retained payload fields still do not count as proof that a sensor
+  is currently online.
+
 ## [1.0.2] - 2026-12-07
 
 ### Fixed
@@ -61,6 +71,7 @@ No unreleased changes.
 - Restored state no longer overwrites newer MQTT values.
 - Legacy battery and connectivity entity IDs remain stable.
 
+[1.0.3]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/dfiore1230/ha-mqtt_sensors/releases/tag/v1.0.0
