@@ -3,7 +3,7 @@ name: Build & Release
 on:
   push:
     tags:
-      - 'v*'
+      - '*'
 
 permissions:
   contents: write
@@ -18,8 +18,8 @@ jobs:
       - name: Extract version from tag
         id: v
         run: |
-          TAG="${GITHUB_REF##*/}"        # refs/tags/v0.1.2 -> v0.1.2
-          VERSION="${TAG#v}"             # v0.1.2 -> 0.1.2
+          TAG="${GITHUB_REF##*/}"
+          VERSION="${TAG#v}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 

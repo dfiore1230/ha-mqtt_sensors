@@ -17,6 +17,8 @@ No unreleased changes.
   selected instead of the standard GitHub source archive.
 - Releases now rely on the generated source archive, which always includes the
   repository-root `hacs.json` required for installation.
+- Release tags now match manifest versions exactly, so Home Assistant's
+  Marketplace can fetch `hacs.json` from the requested version ref.
 
 ## [1.0.3] - 2026-12-07
 
