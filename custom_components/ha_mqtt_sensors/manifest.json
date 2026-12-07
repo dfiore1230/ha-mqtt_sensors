@@ -1,7 +1,9 @@
 {
   "domain": "ha_mqtt_sensors",
   "name": "HA MQTT Sensors",
+  "categories": ["security_safety"],
   "codeowners": ["@dfiore1230"],
+  "connectivity": ["mqtt"],
   "config_flow": true,
   "dependencies": ["mqtt"],
   "documentation": "https://github.com/dfiore1230/ha-mqtt_sensors",
