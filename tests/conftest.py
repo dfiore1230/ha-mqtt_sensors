@@ -123,6 +123,10 @@ class ConfigSubentryFlow:
             "data_schema": data_schema,
             "errors": errors or {},
         }
+    def async_update_and_abort(self, entry, subentry, **kwargs):
+        if "title" in kwargs:
+            object.__setattr__(subentry, "title", kwargs["title"])
+        return {"type": "abort", "reason": "reconfigure_successful"}
 
     def async_create_entry(self, title, data):
         return {"type": "create_entry", "title": title, "data": data}

@@ -126,6 +126,41 @@ def test_parse_existing_mqtt_device():
     }
 
 
+def test_reconfigure_updates_subentry_title(hass):
+    subentry = ConfigSubentry(
+        data=MappingProxyType(
+            {
+                CONF_SENSOR_ID: "702442",
+                CONF_NAME: "Old name",
+                CONF_DEVICE_TYPE: "window",
+                CONF_SENSOR_SOURCE: SENSOR_SOURCE_INTERNAL,
+            }
+        ),
+        subentry_type="sensor",
+        title="Old name",
+        unique_id="702442",
+    )
+    hub_entry = ConfigEntry(data={}, options={})
+    hass._config_entry = hub_entry
+    flow = config_flow.SensorSubentryFlow()
+    flow.hass = hass
+    flow._get_entry = lambda: hub_entry
+    flow._get_reconfigure_subentry = lambda: subentry
+
+    result = asyncio.run(
+        flow.async_step_reconfigure(
+            {
+                CONF_NAME: "New name",
+                CONF_DEVICE_TYPE: "window",
+                CONF_SENSOR_SOURCE: SENSOR_SOURCE_INTERNAL,
+            }
+        )
+    )
+
+    assert result["type"] == "abort"
+    assert subentry.title == "New name"
+
+
 def test_import_skips_existing_and_unrelated_mqtt_devices(hass):
     hub_entry = ConfigEntry(data={}, options={CONF_PREFIX: DEFAULT_PREFIX})
     hub_entry.subentries = {

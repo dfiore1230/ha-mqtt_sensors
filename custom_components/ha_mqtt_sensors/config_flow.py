@@ -310,6 +310,7 @@ class SensorSubentryFlow(ConfigSubentryFlow):
             return self.async_update_and_abort(
                 entry,
                 subentry,
+                title=values[CONF_NAME],
                 data_updates=values,
             )
         return self.async_show_form(
