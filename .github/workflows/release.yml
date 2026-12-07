@@ -56,17 +56,9 @@ jobs:
           }
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
 
-      - name: Build ZIP artifact
-        run: |
-          NAME="ha-mqtt_sensors_${{ steps.v.outputs.version }}.zip"
-          zip -r "$NAME" custom_components/ha_mqtt_sensors README.md CHANGELOG.md release-notes LICENSE hacs.json \
-            -x "*/__pycache__/*" "*.pyc"
-          echo "artifact=$NAME" >> "$GITHUB_ENV"
-
       - name: Create/Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           name: ha-mqtt_sensors ${{ steps.v.outputs.tag }}
           body_path: release-notes/${{ steps.v.outputs.tag }}.md
-          files: ${{ env.artifact }}

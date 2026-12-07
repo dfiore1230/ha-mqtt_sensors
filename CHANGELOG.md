@@ -9,6 +9,15 @@ corresponding changelog section and concise GitHub release notes.
 
 No unreleased changes.
 
+## [1.0.4] - 2026-12-07
+
+### Fixed
+
+- Stopped attaching a custom release ZIP that Home Assistant's Marketplace
+  selected instead of the standard GitHub source archive.
+- Releases now rely on the generated source archive, which always includes the
+  repository-root `hacs.json` required for installation.
+
 ## [1.0.3] - 2026-12-07
 
 ### Fixed
@@ -71,6 +80,7 @@ No unreleased changes.
 - Restored state no longer overwrites newer MQTT values.
 - Legacy battery and connectivity entity IDs remain stable.
 
+[1.0.4]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.0...v1.0.1
