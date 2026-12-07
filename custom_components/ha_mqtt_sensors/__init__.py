@@ -36,11 +36,6 @@ _LOGGER = logging.getLogger(__name__)
 type MqttSensorsConfigEntry = ConfigEntry[MqttHub]
 
 
-async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Set up HA MQTT Sensors."""
-    return True
-
-
 async def async_setup_entry(
     hass: HomeAssistant, entry: MqttSensorsConfigEntry
 ) -> None:
