@@ -173,48 +173,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_mqtt(
-        self, discovery_info: Any
-    ) -> ConfigFlowResult:
-        """Handle a sensor found on the default rtl_433 topic."""
-        topic = str(discovery_info.topic)
-        parts = topic.split("/")
-        if len(parts) < 3 or parts[-1] != "id":
-            return self.async_abort(reason="not_supported")
-
-        sensor_id = parts[-2]
-        prefix = "/".join(parts[:-2])
-        try:
-            sensor_id = validate_sensor_id(sensor_id)
-            prefix = validate_topic_prefix(prefix)
-        except InvalidConfiguration:
-            return self.async_abort(reason="not_supported")
-        if self._has_sensor_entry(sensor_id):
-            return self.async_abort(reason="already_configured")
-
-        await self.async_set_unique_id(sensor_id)
-        self._abort_if_unique_id_configured()
-        self.context["title_placeholders"] = {"name": sensor_id}
-        self._discovery_defaults = {
-            CONF_SENSOR_ID: sensor_id,
-            CONF_NAME: f"Sensor {sensor_id}",
-            CONF_PREFIX: prefix,
-        }
-        return await self.async_step_discovery_confirm()
-
-    async def async_step_discovery_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Confirm or customize a discovered sensor."""
-        defaults = self._discovery_defaults
-        if user_input is not None:
-            combined = defaults | user_input
-            return await self.async_step_user(combined)
-        return self.async_show_form(
-            step_id="discovery_confirm",
-            data_schema=_schema(defaults),
-        )
-
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:

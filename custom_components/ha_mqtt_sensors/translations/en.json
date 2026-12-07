@@ -23,28 +23,6 @@
           "sensor_source": "Which rtl_433 field should determine contact state."
         }
       },
-      "discovery_confirm": {
-        "title": "Discovered MQTT sensor",
-        "description": "A sensor was found on the configured MQTT discovery topic. Review its settings before adding it.",
-        "data": {
-          "sensor_id": "Sensor ID",
-          "name": "Name",
-          "topic_prefix": "Topic prefix",
-          "device_type": "Sensor type",
-          "availability_minutes": "Availability window",
-          "availability_tick_seconds": "Availability check interval",
-          "sensor_source": "Contact source"
-        },
-        "data_description": {
-          "sensor_id": "The discovered MQTT sensor identifier.",
-          "name": "The device name shown in Home Assistant.",
-          "topic_prefix": "The discovered MQTT topic root.",
-          "device_type": "How Home Assistant should represent the contact.",
-          "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
-          "availability_tick_seconds": "Seconds between availability checks.",
-          "sensor_source": "Which rtl_433 field should determine contact state."
-        }
-      },
       "reconfigure": {
         "title": "Reconfigure MQTT sensor",
         "description": "Change the device name, topic, and interpretation without replacing the sensor.",
@@ -77,7 +55,6 @@
     },
     "abort": {
       "already_configured": "This MQTT sensor is already configured.",
-      "not_supported": "This MQTT topic cannot identify an rtl_433 sensor.",
       "reconfigure_successful": "The MQTT sensor was updated."
     }
   },

@@ -35,7 +35,6 @@
     },
     "abort": {
       "already_configured": "Este sensor MQTT ya está configurado.",
-      "not_supported": "Este tema MQTT no identifica un sensor rtl_433.",
       "reconfigure_successful": "El sensor MQTT se ha actualizado."
     }
   },

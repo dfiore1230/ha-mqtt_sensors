@@ -18,7 +18,7 @@ sensors published by `rtl_433` through MQTT.
 - Automatic source selection plus explicit external, internal, event, or state
   selection
 - Retained-state-safe availability tracking
-- MQTT discovery for the default `sensors_345/+/id` topic
+- Explicit sensor creation without unsolicited MQTT discovery prompts
 - Config and reconfigure flows, translated entity names, and diagnostics export
 
 ## Install
@@ -72,8 +72,15 @@ Open **Settings > Devices & services > Add integration > HA MQTT Sensors**.
 - **Availability window:** timeout before device entities become unavailable
 - **Availability check interval:** seconds between timeout checks
 
-The default MQTT discovery topic is `sensors_345/+/id`. Custom prefixes can
-still be configured manually.
+Automatic MQTT discovery is intentionally disabled. Install the integration,
+then add each sensor manually from **Settings > Devices & services > Add
+integration > HA MQTT Sensors**. This prevents MQTT traffic from continuously
+creating discovery prompts for devices or topic formats you do not use.
+
+After the first sensor is configured, HA MQTT Sensors appears as a configured
+integration on the main **Devices & services** page. Use its three-dot menu to
+open **Configure** for topic, availability, type, and source options, or
+**Reconfigure** to change setup values.
 
 ## Topics
 
