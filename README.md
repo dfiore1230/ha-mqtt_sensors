@@ -163,3 +163,8 @@ manual configuration only.
 ## License
 
 MIT
+
+## Release history
+
+See [CHANGELOG.md](CHANGELOG.md) for all changes and the `release-notes`
+directory for version-specific release notes and upgrade details.

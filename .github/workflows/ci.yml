@@ -21,6 +21,11 @@ jobs:
           pip install homeassistant==2026.12.0 paho-mqtt==2.1.0 pytest
       - name: Run behavior tests
         run: pytest
+      - name: Validate current release documentation
+        run: |
+          VERSION=$(python -c 'import json; print(json.load(open("custom_components/ha_mqtt_sensors/manifest.json"))["version"])')
+          test -s "release-notes/v${VERSION}.md"
+          grep -Fq "## [${VERSION}]" CHANGELOG.md
       - name: Smoke test current Home Assistant imports
         run: |
           python - <<'PY'

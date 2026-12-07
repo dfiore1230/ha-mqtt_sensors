@@ -42,10 +42,24 @@ jobs:
             exit 1
           fi
 
+      - name: Require changelog and release notes
+        run: |
+          VERSION="${{ steps.v.outputs.version }}"
+          NOTES="release-notes/v${VERSION}.md"
+          test -s "$NOTES" || {
+            echo "::error file=$NOTES::Missing release notes for v${VERSION}"
+            exit 1
+          }
+          grep -Fq "## [${VERSION}]" CHANGELOG.md || {
+            echo "::error file=CHANGELOG.md::Missing changelog entry for ${VERSION}"
+            exit 1
+          }
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+
       - name: Build ZIP artifact
         run: |
           NAME="ha-mqtt_sensors_${{ steps.v.outputs.version }}.zip"
-          zip -r "$NAME" custom_components/ha_mqtt_sensors README.md LICENSE hacs.json \
+          zip -r "$NAME" custom_components/ha_mqtt_sensors README.md CHANGELOG.md release-notes LICENSE hacs.json \
             -x "*/__pycache__/*" "*.pyc"
           echo "artifact=$NAME" >> "$GITHUB_ENV"
 
@@ -54,7 +68,5 @@ jobs:
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           name: ha-mqtt_sensors ${{ steps.v.outputs.tag }}
-          body: |
-            Release ${{ steps.v.outputs.tag }}
-            - Automated build from manifest.
+          body_path: release-notes/${{ steps.v.outputs.tag }}.md
           files: ${{ env.artifact }}
