@@ -6,12 +6,14 @@
         "description": "Configure the rtl_433 MQTT prefix and automatic sensor discovery.",
         "data": {
           "auto_discovery": "Enable automatic discovery",
+          "import_mqtt_devices": "Import existing MQTT sensors",
           "topic_prefix": "Topic prefix",
           "availability_minutes": "Availability window",
           "availability_tick_seconds": "Availability check interval"
         },
         "data_description": {
           "auto_discovery": "Automatically add new sensor IDs found below the rtl_433 topic prefix.",
+          "import_mqtt_devices": "Run once to copy compatible MQTT integration devices into HA MQTT Sensors.",
           "topic_prefix": "The MQTT topic root before the sensor ID.",
           "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
           "availability_tick_seconds": "Seconds between availability checks."
@@ -40,12 +42,14 @@
         "description": "Control rtl_433 discovery and default availability settings.",
         "data": {
           "auto_discovery": "Enable automatic discovery",
+          "import_mqtt_devices": "Import existing MQTT sensors",
           "topic_prefix": "Topic prefix",
           "availability_minutes": "Availability window",
           "availability_tick_seconds": "Availability check interval"
         },
         "data_description": {
           "auto_discovery": "Automatically add new sensor IDs found below the rtl_433 topic prefix.",
+          "import_mqtt_devices": "Run once to copy compatible MQTT integration devices into HA MQTT Sensors.",
           "topic_prefix": "The MQTT topic root before the sensor ID.",
           "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
           "availability_tick_seconds": "Seconds between availability checks."

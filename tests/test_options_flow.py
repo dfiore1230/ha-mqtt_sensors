@@ -17,6 +17,8 @@ from custom_components.ha_mqtt_sensors.const import (
     SENSOR_SOURCE_INTERNAL,
 )
 from homeassistant.config_entries import ConfigEntry
+from types import MappingProxyType
+from homeassistant.config_entries import ConfigSubentry
 
 
 def test_options_flow_changes_discovery(hass):
@@ -97,3 +99,106 @@ def test_migration_preserves_legacy_unique_id_and_source(hass):
     assert subentry.data[CONF_SENSOR_SOURCE] == SENSOR_SOURCE_INTERNAL
     assert subentry.data["registry_id"] == "sensors_345_abc123"
     assert calls
+
+
+def test_parse_existing_mqtt_device():
+    parsed = config_flow._parse_mqtt_subentry(
+        {
+            "device": {"name": "Front Door"},
+            "components": {
+                "window": {
+                    "device_class": "door",
+                    "state_topic": "sensors_345/702442/reed_open",
+                },
+                "battery": {
+                    "state_topic": "sensors_345/702442/battery_ok"
+                },
+            },
+        },
+        DEFAULT_PREFIX,
+    )
+
+    assert parsed == {
+        CONF_SENSOR_ID: "702442",
+        CONF_NAME: "Front Door",
+        CONF_DEVICE_TYPE: "door",
+        CONF_SENSOR_SOURCE: SENSOR_SOURCE_INTERNAL,
+    }
+
+
+def test_import_skips_existing_and_unrelated_mqtt_devices(hass):
+    hub_entry = ConfigEntry(data={}, options={CONF_PREFIX: DEFAULT_PREFIX})
+    hub_entry.subentries = {
+        "existing": ConfigSubentry(
+            data=MappingProxyType({CONF_SENSOR_ID: "702442"}),
+            subentry_type="sensor",
+            title="Existing",
+            unique_id="702442",
+            subentry_id="existing",
+        )
+    }
+    mqtt_entry = ConfigEntry(
+        data={},
+        options={},
+        entry_id="mqtt1",
+        subentries={},
+    )
+    mqtt_entry.subentries = {
+        "existing": ConfigSubentry(
+            data=MappingProxyType(
+                {
+                    "device": {"name": "Existing"},
+                    "components": {
+                        "a": {
+                            "state_topic": "sensors_345/702442/reed_open"
+                        }
+                    },
+                }
+            ),
+            subentry_type="device",
+            title="Existing",
+            subentry_id="existing",
+        ),
+        "new": ConfigSubentry(
+            data=MappingProxyType(
+                {
+                    "device": {"name": "New Window"},
+                    "components": {
+                        "a": {
+                            "device_class": "window",
+                            "state_topic": "sensors_345/1001503/reed_open",
+                        }
+                    },
+                }
+            ),
+            subentry_type="device",
+            title="New Window",
+            subentry_id="new",
+        ),
+        "other": ConfigSubentry(
+            data=MappingProxyType(
+                {
+                    "device": {"name": "Other"},
+                    "components": {
+                        "a": {"state_topic": "other/123/state"}
+                    },
+                }
+            ),
+            subentry_type="device",
+            title="Other",
+            subentry_id="other",
+        ),
+    }
+    hass.config_entries.async_entries = lambda domain: [mqtt_entry]
+    added = []
+    hass.config_entries.async_add_subentry = lambda entry, subentry: (
+        added.append(subentry)
+    )
+    hass._config_entry = hub_entry
+    handler = config_flow.OptionsFlowHandler()
+    handler.hass = hass
+    handler.handler = hub_entry.entry_id
+
+    assert handler._import_mqtt_devices() == 1
+    assert len(added) == 1
+    assert added[0].unique_id == "1001503"

@@ -11,6 +11,7 @@ CONF_PREFIX = "topic_prefix"
 DEFAULT_PREFIX = "sensors_345"
 CONF_AUTO_DISCOVERY = "auto_discovery"
 DEFAULT_AUTO_DISCOVERY = False
+CONF_IMPORT_MQTT_DEVICES = "import_mqtt_devices"
 SUBENTRY_TYPE_SENSOR = "sensor"
 
 CONF_DEVICE_TYPE = "device_type"

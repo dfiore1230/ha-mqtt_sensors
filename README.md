@@ -68,6 +68,8 @@ Open **Settings > Devices & services > Add integration > HA MQTT Sensors** once.
 The hub configuration controls:
 
 - **Enable automatic discovery:** add newly observed sensor IDs
+- **Import existing MQTT sensors:** copy compatible existing MQTT integration
+  devices into HA MQTT Sensors without deleting the originals
 - **Topic prefix:** topic root, such as `sensors_345`
 - **Availability window:** timeout before device entities become unavailable
 - **Availability check interval:** seconds between timeout checks
@@ -80,6 +82,11 @@ Automatic rtl_433 discovery is disabled by default. Enable it from the
 integration's **Configure** action only when the configured prefix is dedicated
 to sensors you want to import. Discovered IDs become HA MQTT Sensors
 subentries rather than built-in MQTT discovery devices.
+
+To migrate devices already owned by MQTT, open the hub Configure action, enable
+**Import existing MQTT sensors**, and submit. The import is idempotent: devices
+already present in HA MQTT Sensors are skipped, and the original MQTT devices
+remain until you explicitly remove them.
 
 ## Topics
 

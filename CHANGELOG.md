@@ -9,6 +9,16 @@ corresponding changelog section and concise GitHub release notes.
 
 No unreleased changes.
 
+## [2.1.0] - 2026-12-07
+
+### Added
+
+- Added a one-time **Import existing MQTT sensors** action to the HA MQTT
+  Sensors hub options.
+- The importer reads native MQTT device subentry configuration, preserves
+  names, infers device type and contact source, skips duplicates and unrelated
+  topics, and leaves the originals in place for a safe cutover.
+
 ## [2.0.0] - 2026-12-07
 
 ### Added
@@ -102,6 +112,7 @@ No unreleased changes.
 - Restored state no longer overwrites newer MQTT values.
 - Legacy battery and connectivity entity IDs remain stable.
 
+[2.1.0]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/1.0.4...2.0.0
 [1.0.4]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.2...v1.0.3

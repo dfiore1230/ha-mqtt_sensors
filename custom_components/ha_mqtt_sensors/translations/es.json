@@ -6,12 +6,14 @@
         "description": "Configura el prefijo MQTT de rtl_433 y el descubrimiento automático.",
         "data": {
           "auto_discovery": "Activar descubrimiento automático",
+          "import_mqtt_devices": "Importar sensores MQTT existentes",
           "topic_prefix": "Prefijo del tema",
           "availability_minutes": "Ventana de disponibilidad",
           "availability_tick_seconds": "Intervalo de comprobación"
         },
         "data_description": {
           "auto_discovery": "Añade automáticamente nuevos ID de sensor encontrados bajo el prefijo rtl_433.",
+          "import_mqtt_devices": "Ejecútalo una vez para copiar dispositivos MQTT compatibles a HA MQTT Sensors.",
           "topic_prefix": "La raíz MQTT anterior al ID del sensor.",
           "availability_minutes": "Minutos sin una transmisión nueva antes de marcar las entidades como no disponibles.",
           "availability_tick_seconds": "Segundos entre comprobaciones de disponibilidad."
@@ -40,12 +42,14 @@
         "description": "Controla el descubrimiento rtl_433 y la disponibilidad predeterminada.",
         "data": {
           "auto_discovery": "Activar descubrimiento automático",
+          "import_mqtt_devices": "Importar sensores MQTT existentes",
           "topic_prefix": "Prefijo del tema",
           "availability_minutes": "Ventana de disponibilidad",
           "availability_tick_seconds": "Intervalo de comprobación"
         },
         "data_description": {
           "auto_discovery": "Añade automáticamente nuevos ID de sensor encontrados bajo el prefijo rtl_433.",
+          "import_mqtt_devices": "Ejecútalo una vez para copiar dispositivos MQTT compatibles a HA MQTT Sensors.",
           "topic_prefix": "La raíz MQTT anterior al ID del sensor.",
           "availability_minutes": "Minutos sin una transmisión nueva antes de marcar las entidades como no disponibles.",
           "availability_tick_seconds": "Segundos entre comprobaciones de disponibilidad."

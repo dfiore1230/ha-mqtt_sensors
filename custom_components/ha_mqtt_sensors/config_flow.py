@@ -32,6 +32,7 @@ from .const import (
     CONF_AVAIL_MINUTES,
     CONF_AVAIL_TICK,
     CONF_DEVICE_TYPE,
+    CONF_IMPORT_MQTT_DEVICES,
     CONF_PREFIX,
     CONF_SENSOR_ID,
     CONF_SENSOR_SOURCE,
@@ -46,7 +47,9 @@ from .const import (
     DEVICE_TYPES,
     DOMAIN,
     SENSOR_SOURCE_EXTERNAL,
+    SENSOR_SOURCE_EVENT,
     SENSOR_SOURCE_INTERNAL,
+    SENSOR_SOURCE_STATE,
     SENSOR_SOURCES,
     SUBENTRY_TYPE_SENSOR,
 )
@@ -66,6 +69,9 @@ def _hub_schema(defaults: dict[str, Any] | None = None) -> probatio.Schema:
                 default=defaults.get(
                     CONF_AUTO_DISCOVERY, DEFAULT_AUTO_DISCOVERY
                 ),
+            ): BooleanSelector(),
+            probatio.Optional(
+                CONF_IMPORT_MQTT_DEVICES, default=False
             ): BooleanSelector(),
             probatio.Required(
                 CONF_PREFIX, default=defaults.get(CONF_PREFIX, DEFAULT_PREFIX)
@@ -170,6 +176,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not await mqtt.async_wait_for_mqtt_client(self.hass):
                     errors["base"] = "mqtt_unavailable"
                 else:
+                    values.pop(CONF_IMPORT_MQTT_DEVICES, None)
                     await self.async_set_unique_id(DOMAIN)
                     self._abort_if_unique_id_configured()
                     return self.async_create_entry(
@@ -212,12 +219,43 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             except InvalidConfiguration as err:
                 errors[CONF_PREFIX] = str(err)
             else:
+                if values.pop(CONF_IMPORT_MQTT_DEVICES, False):
+                    self._import_mqtt_devices()
                 return self.async_create_entry(title="", data=values)
         return self.async_show_form(
             step_id="init",
             data_schema=_hub_schema(self.config_entry.options),
             errors=errors,
         )
+
+    def _import_mqtt_devices(self) -> int:
+        """Import compatible MQTT-owned devices as HA sensor subentries."""
+        entry = self.config_entry
+        prefix = str(entry.options.get(CONF_PREFIX, DEFAULT_PREFIX))
+        existing_ids = {
+            subentry.unique_id
+            for subentry in entry.get_subentries_of_type(
+                SUBENTRY_TYPE_SENSOR
+            )
+        }
+        imported = 0
+        for mqtt_entry in self.hass.config_entries.async_entries("mqtt"):
+            for mqtt_subentry in mqtt_entry.get_subentries_of_type("device"):
+                parsed = _parse_mqtt_subentry(mqtt_subentry.data, prefix)
+                if parsed is None or parsed[CONF_SENSOR_ID] in existing_ids:
+                    continue
+                self.hass.config_entries.async_add_subentry(
+                    entry,
+                    ConfigSubentry(
+                        data=MappingProxyType(parsed),
+                        subentry_type=SUBENTRY_TYPE_SENSOR,
+                        title=parsed[CONF_NAME],
+                        unique_id=parsed[CONF_SENSOR_ID],
+                    ),
+                )
+                existing_ids.add(parsed[CONF_SENSOR_ID])
+                imported += 1
+        return imported
 
 
 class SensorSubentryFlow(ConfigSubentryFlow):
@@ -288,6 +326,53 @@ class SensorSubentryFlow(ConfigSubentryFlow):
                 SUBENTRY_TYPE_SENSOR
             )
         )
+
+def _parse_mqtt_subentry(
+    data: Any, prefix: str
+) -> dict[str, Any] | None:
+    """Return HA MQTT Sensors data from a compatible MQTT device subentry."""
+    device = dict(data.get("device", {}))
+    components = data.get("components", {})
+    if not device or not isinstance(components, dict):
+        return None
+    sensor_id: str | None = None
+    source = DEFAULT_SENSOR_SOURCE
+    device_type = DEFAULT_DEVICE_TYPE
+    prefix_root = f"{validate_topic_prefix(prefix)}/"
+    for component in components.values():
+        state_topic = str(component.get("state_topic", ""))
+        if not state_topic.startswith(prefix_root):
+            continue
+        relative = state_topic[len(prefix_root) :]
+        parts = relative.split("/", 1)
+        if len(parts) != 2:
+            continue
+        if sensor_id is None:
+            sensor_id = validate_sensor_id(parts[0])
+        if sensor_id != parts[0]:
+            continue
+        suffix = parts[1]
+        if suffix == "contact_open":
+            source = SENSOR_SOURCE_EXTERNAL
+        elif suffix == "reed_open":
+            source = SENSOR_SOURCE_INTERNAL
+        elif suffix == "event":
+            source = SENSOR_SOURCE_EVENT
+        elif suffix == "state":
+            source = SENSOR_SOURCE_STATE
+        component_type = component.get("device_class")
+        if component_type in {"door", "window"}:
+            device_type = component_type
+        elif component_type == "moisture":
+            device_type = "leak"
+    if sensor_id is None:
+        return None
+    return {
+        CONF_SENSOR_ID: sensor_id,
+        CONF_NAME: str(device.get(CONF_NAME) or f"Sensor {sensor_id}"),
+        CONF_DEVICE_TYPE: device_type,
+        CONF_SENSOR_SOURCE: source,
+    }
 
 
 async def async_migrate_entry(

@@ -89,6 +89,9 @@ class ConfigSubentry:
     unique_id: str | None = None
     subentry_id: str = "subentry1"
 
+    def get(self, key, default=None):
+        return self.data.get(key, default)
+
 class ConfigFlow:
     def __init_subclass__(cls, **kwargs):
         pass
