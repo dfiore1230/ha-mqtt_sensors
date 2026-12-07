@@ -8,7 +8,7 @@ from homeassistant import config_entries
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
 from homeassistant.const import CONF_NAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -209,11 +209,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     @staticmethod
+    @callback
     def async_get_options_flow(
         config_entry: ConfigEntry,
     ) -> OptionsFlowHandler:
         """Return the options flow."""
-        return OptionsFlowHandler(config_entry)
+        return OptionsFlowHandler()
 
     def _has_sensor_entry(self, sensor_id: str) -> bool:
         """Return whether an old or new entry already owns this sensor."""
@@ -251,10 +252,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class OptionsFlowHandler(config_entries.OptionsFlow):
     """Handle integration options."""
 
-    def __init__(self, entry: ConfigEntry) -> None:
-        """Initialize the options flow."""
-        self.entry = entry
-
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -272,7 +269,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=_schema(
-                {**self.entry.data, **self.entry.options},
+                {**self.config_entry.data, **self.config_entry.options},
                 include_identity=False,
                 include_name=False,
             ),

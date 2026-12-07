@@ -38,7 +38,12 @@ class HomeAssistant:
         self.data = {}
         self.loop = _Loop()
         self.config = types.SimpleNamespace(time_zone="UTC")
-        self.config_entries = types.SimpleNamespace(async_entries=lambda domain: [])
+        self.config_entries = types.SimpleNamespace(
+            async_entries=lambda domain: [],
+            async_get_known_entry=lambda entry_id: getattr(
+                self, "_config_entry"
+            ),
+        )
 
 def callback(func):
     return func
@@ -70,6 +75,10 @@ class ConfigFlow:
         return {"type": "abort", "reason": reason}
 
 class OptionsFlow:
+    @property
+    def config_entry(self):
+        return self.hass.config_entries.async_get_known_entry(self.handler)
+
     def async_show_form(self, step_id, data_schema, errors=None):
         return {
             "type": "form",

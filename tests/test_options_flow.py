@@ -16,9 +16,12 @@ from custom_components.ha_mqtt_sensors.const import (
 from homeassistant.config_entries import ConfigEntry
 
 
-def test_options_flow_changes_device_type():
+def test_options_flow_changes_device_type(hass):
     entry = ConfigEntry(data={}, options={CONF_DEVICE_TYPE: DEFAULT_DEVICE_TYPE})
-    handler = config_flow.OptionsFlowHandler(entry)
+    hass._config_entry = entry
+    handler = config_flow.ConfigFlow.async_get_options_flow(entry)
+    handler.hass = hass
+    handler.handler = entry.entry_id
 
     result = asyncio.run(handler.async_step_init())
     assert result["type"] == "form"
@@ -28,6 +31,22 @@ def test_options_flow_changes_device_type():
     assert result2["type"] == "create_entry"
     assert result2["data"][CONF_DEVICE_TYPE] == "door"
     assert CONF_NAME not in result2["data"]
+
+
+def test_options_flow_reads_entry_from_home_assistant(hass):
+    entry = ConfigEntry(
+        data={CONF_NAME: "Test"},
+        options={CONF_DEVICE_TYPE: "door"},
+    )
+    hass._config_entry = entry
+    handler = config_flow.ConfigFlow.async_get_options_flow(entry)
+    handler.hass = hass
+    handler.handler = entry.entry_id
+
+    result = asyncio.run(handler.async_step_init())
+
+    assert result["type"] == "form"
+    assert result["data_schema"].schema
 
 
 def test_migration_preserves_legacy_unique_id_and_source(hass):
