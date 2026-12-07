@@ -2,7 +2,7 @@ import asyncio
 import logging
 from datetime import timedelta
 
-from custom_components.ha_mqtt_sensors import MqttHub
+from custom_components.ha_mqtt_sensors import MqttHub, MqttSensorManager
 from custom_components.ha_mqtt_sensors.const import (
     CONF_SENSOR_ID,
     CONF_NAME,
@@ -10,6 +10,7 @@ from custom_components.ha_mqtt_sensors.const import (
     DEFAULT_PREFIX,
     CONF_SENSOR_SOURCE,
     CONF_AVAIL_MINUTES,
+    CONF_AUTO_DISCOVERY,
     SENSOR_SOURCE_EXTERNAL,
     SENSOR_SOURCE_INTERNAL,
     MAX_PAYLOAD_LENGTH,
@@ -553,5 +554,31 @@ def test_stale_sensor_is_unavailable(hass):
     hub._last_seen_utc = dt_util.utcnow() - timedelta(minutes=6)
 
     assert hub.available is False
+
+
+def test_discovery_adds_sensor_subentry_when_enabled(hass):
+    entry = ConfigEntry(
+        data={},
+        options={
+            CONF_AUTO_DISCOVERY: True,
+            CONF_PREFIX: DEFAULT_PREFIX,
+        },
+        entry_id="hub1",
+    )
+    added = []
+    manager = MqttSensorManager(hass, entry)
+    hass.config_entries.async_add_subentry = lambda parent, subentry: added.append(
+        subentry
+    )
+
+    class Message:
+        topic = f"{DEFAULT_PREFIX}/702442/id"
+
+    manager._discovery_message(Message())
+    manager._discovery_message(Message())
+
+    assert len(added) == 1
+    assert added[0].unique_id == "702442"
+    assert added[0].data[CONF_SENSOR_ID] == "702442"
 
 

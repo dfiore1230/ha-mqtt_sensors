@@ -1,7 +1,7 @@
 import sys
 import types
 import pathlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 
@@ -13,6 +13,8 @@ ha_pkg = types.ModuleType("homeassistant")
 sys.modules["homeassistant"] = ha_pkg
 helpers_pkg = types.ModuleType("homeassistant.helpers")
 sys.modules["homeassistant.helpers"] = helpers_pkg
+helpers_pkg.entity_registry = types.SimpleNamespace()
+helpers_pkg.device_registry = types.SimpleNamespace()
 components_pkg = types.ModuleType("homeassistant.components")
 sys.modules["homeassistant.components"] = components_pkg
 
@@ -43,7 +45,11 @@ class HomeAssistant:
             async_get_known_entry=lambda entry_id: getattr(
                 self, "_config_entry"
             ),
+            async_add_subentry=None,
+            async_remove=None,
         )
+    def async_create_task(self, coro, name=None):
+        return coro
 
 def callback(func):
     return func
@@ -64,9 +70,24 @@ class ConfigEntry:
     version: int = 4
     title: str = "Test"
     runtime_data: object = None
+    subentries: dict = field(default_factory=dict)
 
     def __class_getitem__(cls, item):
         return cls
+    def get_subentries_of_type(self, subentry_type):
+        return [
+            subentry
+            for subentry in self.subentries.values()
+            if subentry.subentry_type == subentry_type
+        ]
+
+@dataclass
+class ConfigSubentry:
+    data: object
+    subentry_type: str
+    title: str
+    unique_id: str | None = None
+    subentry_id: str = "subentry1"
 
 class ConfigFlow:
     def __init_subclass__(cls, **kwargs):
@@ -86,6 +107,19 @@ class OptionsFlow:
             "data_schema": data_schema,
             "errors": errors or {},
         }
+    def async_create_entry(self, title="", data=None):
+        return {"type": "create_entry", "title": title, "data": data}
+
+class ConfigSubentryFlow:
+    async def async_create_entry(self, **kwargs):
+        return {"type": "create_entry", **kwargs}
+    def async_show_form(self, step_id, data_schema, errors=None):
+        return {
+            "type": "form",
+            "step_id": step_id,
+            "data_schema": data_schema,
+            "errors": errors or {},
+        }
 
     def async_create_entry(self, title, data):
         return {"type": "create_entry", "title": title, "data": data}
@@ -94,6 +128,9 @@ config_entries.ConfigEntry = ConfigEntry
 config_entries.ConfigFlow = ConfigFlow
 config_entries.OptionsFlow = OptionsFlow
 config_entries.ConfigFlowResult = dict
+config_entries.ConfigSubentry = ConfigSubentry
+config_entries.ConfigSubentryFlow = ConfigSubentryFlow
+config_entries.SubentryFlowResult = dict
 sys.modules["homeassistant.config_entries"] = config_entries
 
 exceptions = types.ModuleType("homeassistant.exceptions")
@@ -185,6 +222,7 @@ class NumberSelectorConfig(dict):
         super().__init__(**kwargs)
 
 selector.TextSelector = Selector
+selector.BooleanSelector = Selector
 selector.NumberSelector = Selector
 selector.NumberSelectorConfig = NumberSelectorConfig
 selector.SelectSelector = Selector

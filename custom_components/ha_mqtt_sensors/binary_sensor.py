@@ -55,24 +55,25 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up binary sensor entities."""
-    hub = entry.runtime_data
-    base_name = entry.data[CONF_NAME]
-    device_info = DeviceInfo(
-        identifiers={(DOMAIN, hub.registry_id)},
-        name=base_name,
-        manufacturer="rtl_433",
-        model="345 MHz receiver",
-    )
-    device_type = str(
-        entry.options.get(CONF_DEVICE_TYPE, DEFAULT_DEVICE_TYPE)
-    ).lower()
-    device_class = {
-        "door": BinarySensorDeviceClass.DOOR,
-        "leak": BinarySensorDeviceClass.MOISTURE,
-    }.get(device_type, BinarySensorDeviceClass.WINDOW)
+    manager = entry.runtime_data
+    for subentry_id, hub in manager.hubs.items():
+        base_name = hub.config[CONF_NAME]
+        device_info = DeviceInfo(
+            identifiers={(DOMAIN, hub.registry_id)},
+            name=base_name,
+            manufacturer="rtl_433",
+            model="345 MHz receiver",
+        )
+        device_type = str(
+            hub.config.get(CONF_DEVICE_TYPE, DEFAULT_DEVICE_TYPE)
+        ).lower()
+        device_class = {
+            "door": BinarySensorDeviceClass.DOOR,
+            "leak": BinarySensorDeviceClass.MOISTURE,
+        }.get(device_type, BinarySensorDeviceClass.WINDOW)
 
-    async_add_entities(
-        [
+        async_add_entities(
+            [
             ContactEntity(
                 hub,
                 entry,
@@ -99,8 +100,9 @@ async def async_setup_entry(
                 "availability",
                 translation_key="connectivity",
             ),
-        ]
-    )
+            ],
+            config_subentry_id=subentry_id,
+        )
 
 
 class _BaseBinarySensor(RestoreEntity, BinarySensorEntity):
@@ -207,7 +209,7 @@ class ContactEntity(_BaseBinarySensor):
     @property
     def is_on(self) -> bool | None:
         """Return the normalized contact state."""
-        source = self._entry.options.get(
+        source = self._hub.config.get(
             CONF_SENSOR_SOURCE, DEFAULT_SENSOR_SOURCE
         )
         if source == SENSOR_SOURCE_EXTERNAL:

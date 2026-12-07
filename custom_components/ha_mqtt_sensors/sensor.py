@@ -45,17 +45,17 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensor entities."""
-    hub = entry.runtime_data
-    device_info = DeviceInfo(
-        identifiers={(DOMAIN, hub.registry_id)},
-        name=entry.data[CONF_NAME],
-        manufacturer="rtl_433",
-        model="345 MHz receiver",
-    )
-    base_name = entry.data[CONF_NAME]
-
-    async_add_entities(
-        [
+    manager = entry.runtime_data
+    for subentry_id, hub in manager.hubs.items():
+        base_name = hub.config[CONF_NAME]
+        device_info = DeviceInfo(
+            identifiers={(DOMAIN, hub.registry_id)},
+            name=base_name,
+            manufacturer="rtl_433",
+            model="345 MHz receiver",
+        )
+        async_add_entities(
+            [
             LastSeenSensor(hub, entry, device_info, "Last seen", "last_seen"),
             IntTopicSensor(
                 hub, entry, device_info, "Event", TOPIC_EVENT, diagnostic=True
@@ -88,8 +88,9 @@ async def async_setup_entry(
             TextTopicSensor(
                 hub, entry, device_info, "Sensor ID", TOPIC_ID, diagnostic=True
             ),
-        ]
-    )
+            ],
+            config_subentry_id=subentry_id,
+        )
 
 
 class _BaseSensor(RestoreEntity, SensorEntity):

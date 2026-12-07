@@ -2,45 +2,19 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add MQTT sensor",
-        "description": "Connect one rtl_433 sensor topic published by the MQTT integration.",
+        "title": "Set up HA MQTT Sensors",
+        "description": "Configure the rtl_433 MQTT prefix and automatic sensor discovery.",
         "data": {
-          "sensor_id": "Sensor ID",
-          "name": "Name",
+          "auto_discovery": "Enable automatic discovery",
           "topic_prefix": "Topic prefix",
-          "device_type": "Sensor type",
           "availability_minutes": "Availability window",
-          "availability_tick_seconds": "Availability check interval",
-          "sensor_source": "Contact source"
+          "availability_tick_seconds": "Availability check interval"
         },
         "data_description": {
-          "sensor_id": "The final topic segment identifying the radio device.",
-          "name": "The device name shown in Home Assistant.",
+          "auto_discovery": "Automatically add new sensor IDs found below the rtl_433 topic prefix.",
           "topic_prefix": "The MQTT topic root before the sensor ID.",
-          "device_type": "How Home Assistant should represent the contact.",
           "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
-          "availability_tick_seconds": "Seconds between availability checks.",
-          "sensor_source": "Which rtl_433 field should determine contact state."
-        }
-      },
-      "reconfigure": {
-        "title": "Reconfigure MQTT sensor",
-        "description": "Change the device name, topic, and interpretation without replacing the sensor.",
-        "data": {
-          "name": "Name",
-          "topic_prefix": "Topic prefix",
-          "device_type": "Sensor type",
-          "availability_minutes": "Availability window",
-          "availability_tick_seconds": "Availability check interval",
-          "sensor_source": "Contact source"
-        },
-        "data_description": {
-          "name": "The device name shown in Home Assistant.",
-          "topic_prefix": "The MQTT topic root before the sensor ID.",
-          "device_type": "How Home Assistant should represent the contact.",
-          "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
-          "availability_tick_seconds": "Seconds between availability checks.",
-          "sensor_source": "Which rtl_433 field should determine contact state."
+          "availability_tick_seconds": "Seconds between availability checks."
         }
       }
     },
@@ -51,7 +25,8 @@
       "sensor_id_too_long": "The sensor ID is too long.",
       "topic_prefix_empty": "Enter an MQTT topic prefix.",
       "topic_prefix_invalid": "The prefix cannot contain wildcards or empty path segments.",
-      "topic_prefix_too_long": "The topic prefix is too long."
+      "topic_prefix_too_long": "The topic prefix is too long.",
+      "name_empty": "Enter a name for the sensor."
     },
     "abort": {
       "already_configured": "This MQTT sensor is already configured.",
@@ -61,22 +36,63 @@
   "options": {
     "step": {
       "init": {
-        "title": "MQTT sensor options",
-        "description": "Change interpretation and availability settings.",
+        "title": "HA MQTT Sensors options",
+        "description": "Control rtl_433 discovery and default availability settings.",
         "data": {
+          "auto_discovery": "Enable automatic discovery",
           "topic_prefix": "Topic prefix",
-          "device_type": "Sensor type",
           "availability_minutes": "Availability window",
-          "availability_tick_seconds": "Availability check interval",
-          "sensor_source": "Contact source"
+          "availability_tick_seconds": "Availability check interval"
         },
         "data_description": {
+          "auto_discovery": "Automatically add new sensor IDs found below the rtl_433 topic prefix.",
           "topic_prefix": "The MQTT topic root before the sensor ID.",
-          "device_type": "How Home Assistant should represent the contact.",
           "availability_minutes": "Minutes without a fresh transmission before entities become unavailable.",
-          "availability_tick_seconds": "Seconds between availability checks.",
-          "sensor_source": "Which rtl_433 field should determine contact state."
+          "availability_tick_seconds": "Seconds between availability checks."
         }
+      }
+    }
+  },
+  "config_subentries": {
+    "sensor": {
+      "entry_type": "Sensor",
+      "initiate_flow": {
+        "user": "Add sensor",
+        "reconfigure": "Reconfigure sensor"
+      },
+      "step": {
+        "user": {
+          "title": "Add MQTT sensor",
+          "description": "Add one sensor manually when automatic discovery is disabled.",
+          "data": {
+            "sensor_id": "Sensor ID",
+            "name": "Name",
+            "device_type": "Sensor type",
+            "sensor_source": "Contact source"
+          },
+          "data_description": {
+            "sensor_id": "The final topic segment identifying the radio device.",
+            "name": "The device name shown in Home Assistant.",
+            "device_type": "How Home Assistant should represent the contact.",
+            "sensor_source": "Which rtl_433 field should determine contact state."
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigure MQTT sensor",
+          "data": {
+            "name": "Name",
+            "device_type": "Sensor type",
+            "sensor_source": "Contact source"
+          },
+          "data_description": {
+            "name": "The device name shown in Home Assistant.",
+            "device_type": "How Home Assistant should represent the contact.",
+            "sensor_source": "Which rtl_433 field should determine contact state."
+          }
+        }
+      },
+      "error": {
+        "already_configured": "This sensor ID is already part of HA MQTT Sensors."
       }
     }
   },

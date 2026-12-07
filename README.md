@@ -17,8 +17,9 @@ sensors published by `rtl_433` through MQTT.
   diagnostics
 - Automatic source selection plus explicit external, internal, event, or state
   selection
+- One visible HA MQTT Sensors hub with configurable automatic rtl_433 discovery
+- Sensors managed as subentries beneath the hub
 - Retained-state-safe availability tracking
-- Explicit sensor creation without unsolicited MQTT discovery prompts
 - Config and reconfigure flows, translated entity names, and diagnostics export
 
 ## Install
@@ -63,24 +64,22 @@ online.
 
 ## Configure
 
-Open **Settings > Devices & services > Add integration > HA MQTT Sensors**.
+Open **Settings > Devices & services > Add integration > HA MQTT Sensors** once.
+The hub configuration controls:
 
-- **Sensor ID:** radio identifier, such as `702442`
+- **Enable automatic discovery:** add newly observed sensor IDs
 - **Topic prefix:** topic root, such as `sensors_345`
-- **Sensor type:** door, window, or leak
-- **Contact source:** automatic, external, internal, event, or state
 - **Availability window:** timeout before device entities become unavailable
 - **Availability check interval:** seconds between timeout checks
 
-Automatic MQTT discovery is intentionally disabled. Install the integration,
-then add each sensor manually from **Settings > Devices & services > Add
-integration > HA MQTT Sensors**. This prevents MQTT traffic from continuously
-creating discovery prompts for devices or topic formats you do not use.
+After the hub exists, open HA MQTT Sensors and choose **Add sensor** to add a
+sensor manually. Its sensor fields include ID, name, device type, and contact
+source.
 
-After the first sensor is configured, HA MQTT Sensors appears as a configured
-integration on the main **Devices & services** page. Use its three-dot menu to
-open **Configure** for topic, availability, type, and source options, or
-**Reconfigure** to change setup values.
+Automatic rtl_433 discovery is disabled by default. Enable it from the
+integration's **Configure** action only when the configured prefix is dedicated
+to sensors you want to import. Discovered IDs become HA MQTT Sensors
+subentries rather than built-in MQTT discovery devices.
 
 ## Topics
 

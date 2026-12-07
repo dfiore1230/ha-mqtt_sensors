@@ -2,25 +2,19 @@
   "config": {
     "step": {
       "user": {
-        "title": "Añadir sensor MQTT",
-        "description": "Conecta un sensor rtl_433 publicado por la integración MQTT.",
+        "title": "Configurar HA MQTT Sensors",
+        "description": "Configura el prefijo MQTT de rtl_433 y el descubrimiento automático.",
         "data": {
-          "sensor_id": "ID del sensor",
-          "name": "Nombre",
+          "auto_discovery": "Activar descubrimiento automático",
           "topic_prefix": "Prefijo del tema",
-          "device_type": "Tipo de sensor",
           "availability_minutes": "Ventana de disponibilidad",
-          "availability_tick_seconds": "Intervalo de comprobación",
-          "sensor_source": "Fuente del contacto"
+          "availability_tick_seconds": "Intervalo de comprobación"
         },
         "data_description": {
-          "sensor_id": "El segmento final que identifica al dispositivo de radio.",
-          "name": "El nombre del dispositivo en Home Assistant.",
+          "auto_discovery": "Añade automáticamente nuevos ID de sensor encontrados bajo el prefijo rtl_433.",
           "topic_prefix": "La raíz MQTT anterior al ID del sensor.",
-          "device_type": "Cómo debe representar Home Assistant el contacto.",
           "availability_minutes": "Minutos sin una transmisión nueva antes de marcar las entidades como no disponibles.",
-          "availability_tick_seconds": "Segundos entre comprobaciones de disponibilidad.",
-          "sensor_source": "Qué campo de rtl_433 determina el estado."
+          "availability_tick_seconds": "Segundos entre comprobaciones de disponibilidad."
         }
       }
     },
@@ -31,11 +25,70 @@
       "sensor_id_too_long": "El ID del sensor es demasiado largo.",
       "topic_prefix_empty": "Introduce un prefijo MQTT.",
       "topic_prefix_invalid": "El prefijo no puede contener comodines ni segmentos vacíos.",
-      "topic_prefix_too_long": "El prefijo es demasiado largo."
+      "topic_prefix_too_long": "El prefijo es demasiado largo.",
+      "name_empty": "Introduce un nombre para el sensor."
     },
     "abort": {
       "already_configured": "Este sensor MQTT ya está configurado.",
       "reconfigure_successful": "El sensor MQTT se ha actualizado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de HA MQTT Sensors",
+        "description": "Controla el descubrimiento rtl_433 y la disponibilidad predeterminada.",
+        "data": {
+          "auto_discovery": "Activar descubrimiento automático",
+          "topic_prefix": "Prefijo del tema",
+          "availability_minutes": "Ventana de disponibilidad",
+          "availability_tick_seconds": "Intervalo de comprobación"
+        },
+        "data_description": {
+          "auto_discovery": "Añade automáticamente nuevos ID de sensor encontrados bajo el prefijo rtl_433.",
+          "topic_prefix": "La raíz MQTT anterior al ID del sensor.",
+          "availability_minutes": "Minutos sin una transmisión nueva antes de marcar las entidades como no disponibles.",
+          "availability_tick_seconds": "Segundos entre comprobaciones de disponibilidad."
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "sensor": {
+      "entry_type": "Sensor",
+      "initiate_flow": {
+        "user": "Añadir sensor",
+        "reconfigure": "Reconfigurar sensor"
+      },
+      "step": {
+        "user": {
+          "title": "Añadir sensor MQTT",
+          "description": "Añade un sensor manualmente cuando el descubrimiento automático está desactivado.",
+          "data": {
+            "sensor_id": "ID del sensor",
+            "name": "Nombre",
+            "device_type": "Tipo de sensor",
+            "sensor_source": "Fuente del contacto"
+          },
+          "data_description": {
+            "sensor_id": "El segmento final que identifica al dispositivo de radio.",
+            "name": "El nombre del dispositivo en Home Assistant.",
+            "device_type": "Cómo debe representar Home Assistant el contacto.",
+            "sensor_source": "Qué campo de rtl_433 determina el estado."
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigurar sensor MQTT",
+          "data": {
+            "name": "Nombre",
+            "device_type": "Tipo de sensor",
+            "sensor_source": "Fuente del contacto"
+          }
+        }
+      },
+      "error": {
+        "already_configured": "Este ID de sensor ya forma parte de HA MQTT Sensors."
+      }
     }
   },
   "selector": {

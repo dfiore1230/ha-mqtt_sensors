@@ -9,6 +9,9 @@ CONF_SENSOR_ID = "sensor_id"
 CONF_NAME = "name"
 CONF_PREFIX = "topic_prefix"
 DEFAULT_PREFIX = "sensors_345"
+CONF_AUTO_DISCOVERY = "auto_discovery"
+DEFAULT_AUTO_DISCOVERY = False
+SUBENTRY_TYPE_SENSOR = "sensor"
 
 CONF_DEVICE_TYPE = "device_type"
 DEFAULT_DEVICE_TYPE = "window"

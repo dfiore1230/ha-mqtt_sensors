@@ -9,6 +9,26 @@ corresponding changelog section and concise GitHub release notes.
 
 No unreleased changes.
 
+## [2.0.0] - 2026-12-07
+
+### Added
+
+- One visible HA MQTT Sensors hub with a global automatic-discovery toggle.
+- Sensor subentries managed beneath the hub.
+- Automatic creation of HA MQTT Sensors subentries for new rtl_433 sensor IDs.
+
+### Changed
+
+- Auto-discovery is disabled by default and only listens to the configured
+  rtl_433 prefix, separate from MQTT's `homeassistant` discovery protocol.
+- Existing sensor config entries migrate to the hub/subentry model in place
+  while preserving entity unique IDs.
+
+### Fixed
+
+- HA MQTT Sensors now owns its discovered devices instead of leaving them
+  visible only through the built-in MQTT integration.
+
 ## [1.0.4] - 2026-12-07
 
 ### Fixed
@@ -82,6 +102,7 @@ No unreleased changes.
 - Restored state no longer overwrites newer MQTT values.
 - Legacy battery and connectivity entity IDs remain stable.
 
+[2.0.0]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/1.0.4...2.0.0
 [1.0.4]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/dfiore1230/ha-mqtt_sensors/compare/v1.0.1...v1.0.2
